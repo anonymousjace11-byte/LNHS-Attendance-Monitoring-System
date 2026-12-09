@@ -17,6 +17,7 @@ import { useData } from '../context/DataContext';
 import EmptyState from '../components/EmptyState';
 import PageCover from '../components/PageCover';
 
+// Dashboard rate/trend use AM-1 statuses; hourly counts include timed scans plus a no-time bucket; recent records include auto-marked absences.
 const PERIODS = ['AM-1', 'AM-2', 'PM-1', 'PM-2'];
 const VALID_STATUSES = ['present', 'late', 'absent'];
 
@@ -70,7 +71,7 @@ function formatTimestamp(value) {
 }
 
 function getStatusClass(status) {
-  return VALID_STATUSES.includes(status) ? status : 'unknown';
+  return VALID_STATUSES.includes(status) || status === 'out' ? status : 'unknown';
 }
 
 function PanelHeading({ icon: Icon, title, subtitle, action }) {
@@ -225,11 +226,19 @@ export default function Dashboard() {
       late: 0,
       absent: 0,
     }));
+    const noTimeCounts = { present: 0, late: 0, absent: 0 };
     rangeScans.forEach((scan) => {
-      if (scan.timeMinutes === null || !VALID_STATUSES.includes(scan.status)) return;
+      if (!VALID_STATUSES.includes(scan.status)) return;
+      if (scan.timeMinutes === null) {
+        noTimeCounts[scan.status] += 1;
+        return;
+      }
       const hour = Math.floor(scan.timeMinutes / 60);
       if (hour >= 6 && hour <= 18) hourlyScans[hour - 6][scan.status] += 1;
     });
+    if (Object.values(noTimeCounts).some((count) => count > 0)) {
+      hourlyScans.push({ hour: 'no-scan', label: 'No Scan', ...noTimeCounts });
+    }
 
     const timedArrivals = todayScans.filter((scan) => scan.period === 'AM-1' && ['present', 'late'].includes(scan.status) && scan.timeMinutes !== null);
     const averageArrival = timedArrivals.length
@@ -338,7 +347,7 @@ export default function Dashboard() {
           <PanelHeading
             icon={Activity}
             title="Attendance Overview"
-            subtitle="Recorded attendance scans by hour and status"
+            subtitle="Timed scans by hour; records without a scan time are grouped separately"
             action={(
               <label className="dashboard-range">
                 <Calendar size={13} aria-hidden="true" />
@@ -359,7 +368,7 @@ export default function Dashboard() {
         </section>
 
         <section className="dashboard-panel dashboard-panel--activity">
-          <PanelHeading icon={Users} title="Recent Attendance Activity" action={<button className="dashboard-text-link" type="button" onClick={() => navigate('/attendance')}>View All <span aria-hidden="true">→</span></button>} />
+          <PanelHeading icon={Users} title="Recent Attendance Records" subtitle="Includes scans and auto-marked absences" action={<button className="dashboard-text-link" type="button" onClick={() => navigate('/attendance')}>View All <span aria-hidden="true">→</span></button>} />
           {dashboardData.recentActivity.length ? (
             <div className="dashboard-table-wrap">
               <table className="dashboard-activity-table">
@@ -367,7 +376,7 @@ export default function Dashboard() {
                 <tbody>{dashboardData.recentActivity.map((record) => (
                   <tr key={record.id}>
                     <td><span className="dashboard-activity-table__name">{record.studentName}</span><span className="dashboard-activity-table__period">{record.period}</span></td>
-                    <td className="dashboard-activity-table__time">{record.time || '—'}</td>
+                    <td className="dashboard-activity-table__time">{record.time || (record.status === 'absent' ? 'Auto-marked' : 'No time')}</td>
                     <td className="dashboard-section-column">{record.sectionName}</td>
                     <td><span className={`dashboard-status dashboard-status--${getStatusClass(record.status)}`}>{record.status || 'Unknown'}</span></td>
                   </tr>
@@ -383,7 +392,7 @@ export default function Dashboard() {
             <div className="dashboard-rate-summary">
               <AttendanceDonut rate={dashboardData.attendanceRate} total={dashboardData.arrivalTotal} />
               <p>{dashboardData.present + dashboardData.late} <span>/ {dashboardData.arrivalTotal}</span></p>
-              <small>present or late / recorded arrivals</small>
+              <small>present or late / eligible AM-1 records</small>
             </div>
             <div className="dashboard-rate-details">
               <div className="dashboard-rate-breakdown">

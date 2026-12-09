@@ -22,7 +22,7 @@ services:
       - key: SEMAPHORE_SENDER_NAME
         value: LNHS
       - key: SMS_PROVIDER
-        value: iprog
+        value: semaphore
       - key: IPROG_API_TOKEN
         sync: false
       - key: SMS_MODE

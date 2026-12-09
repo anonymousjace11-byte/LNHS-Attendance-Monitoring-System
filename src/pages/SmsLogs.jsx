@@ -238,6 +238,11 @@ export default function SmsLogs() {
             <div style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', maxHeight: '55vh', overflowY: 'auto', lineHeight: 1.55 }}>
               {selectedMessage.message || 'No message content recorded.'}
             </div>
+            {selectedMessage.status === 'failed' && (
+              <Alert type="error">
+                <strong>Provider error:</strong>{' '}{displayValue(selectedMessage.error || selectedMessage.reason || 'No error reason recorded.')}
+              </Alert>
+            )}
           </div>
         </Modal>
       )}

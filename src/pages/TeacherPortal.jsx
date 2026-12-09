@@ -45,7 +45,11 @@ export default function TeacherPortal() {
     }
 
     loadTeacherData();
-    return () => { active = false; };
+    const refreshTimer = window.setInterval(loadTeacherData, 30000);
+    return () => {
+      active = false;
+      window.clearInterval(refreshTimer);
+    };
   }, [user?.uid, refreshKey]);
 
   const attendanceByStudent = new Map();

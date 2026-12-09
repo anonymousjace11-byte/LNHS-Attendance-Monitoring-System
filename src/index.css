@@ -1850,6 +1850,7 @@ html[data-theme='dark'] .rate-mini__track { background: var(--bg-sunken); border
 .dashboard-status--present { background: var(--positive-bg); color: var(--positive); }
 .dashboard-status--late { background: var(--warning-bg); color: var(--warning); }
 .dashboard-status--absent { background: var(--danger-bg); color: var(--danger); }
+.dashboard-status--out { background: var(--info-bg); color: var(--info); }
 .dashboard-status--unknown { background: var(--neutral-bg); color: var(--neutral); }
 .dashboard-rate-layout { display: grid; grid-template-columns: minmax(130px, .8fr) minmax(0, 1.2fr); align-items: center; gap: 18px; min-height: 190px; }
 .dashboard-rate-summary { display: flex; flex-direction: column; align-items: center; text-align: center; }
@@ -3421,7 +3422,7 @@ html[data-theme='dark'] .app-topbar { background: var(--navy-900); color: #fff; 
 .badge-present, .badge-on-time, .badge-sent, .badge-active, .badge-approved, .badge-completed { background: var(--positive-bg); color: var(--positive); border: 1px solid var(--positive-border); }
 .badge-late, .badge-pending { background: var(--warning-bg); color: var(--warning); border: 1px solid var(--warning-border); }
 .badge-absent, .badge-skipped, .badge-inactive { background: var(--neutral-bg); color: var(--neutral); border: 1px solid var(--border); }
-.badge-excused, .badge-info { background: var(--info-bg); color: var(--info); border: 1px solid var(--info-border); }
+.badge-excused, .badge-out, .badge-info { background: var(--info-bg); color: var(--info); border: 1px solid var(--info-border); }
 .badge-failed, .badge-error { background: var(--danger-bg); color: var(--danger); border: 1px solid var(--danger-border); }
 html[data-theme='dark'] .badge-strand[data-strand="STEM"],
 html[data-theme='dark'] .pill-strand[data-strand="STEM"] { background: #1f3148; color: #c8d6e8; border-color: #2a4060; }

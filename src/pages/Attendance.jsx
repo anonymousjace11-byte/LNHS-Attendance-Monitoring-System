@@ -8,7 +8,7 @@ import SortableHeader, { sortRows } from '../components/SortableHeader';
 import { useData } from '../context/DataContext';
 import { downloadCsv } from '../utils/csvExport';
 
-const STATUS_OPTS = ['All Status','Present','Late','Absent','Excused'];
+const STATUS_OPTS = ['All Status','Present','Late','Absent','Excused','Out'];
 const PERIODS = ['AM-1', 'AM-2', 'PM-1', 'PM-2'];
 const ORDER_OPTIONS = [
   ['newest', 'Newest first'],

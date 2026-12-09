@@ -25,13 +25,13 @@ const qrCredentialLifetimeMs = Number(process.env.QR_CREDENTIAL_LIFETIME_MS || 1
 const smsResendWindowMs = 15 * 60 * 1000;
 const smsResendLimit = 3;
 const LEGACY_SMS_TEMPLATES = {
-  present: ["Your child {student_name} was marked Present for {period} on {date}.", "Your child {student_name} {attendance_action} on {date}."],
-  late: ["Your child {student_name} was marked Late for {period} on {date}.", "Your child {student_name} {attendance_action} on {date}."],
-  absent: ["Your child {student_name} was marked Absent for {period} on {date}."]
+  present: ["Your child {student_name} was marked Present for {period} on {date}.", "Your child {student_name} {attendance_action} on {date}.", "Your child *{student_name}* {attendance_action} this *{date}*."],
+  late: ["Your child {student_name} was marked Late for {period} on {date}.", "Your child {student_name} {attendance_action} on {date}.", "Your child *{student_name}* {attendance_action} this *{date}*."],
+  absent: ["Your child {student_name} was marked Absent for {period} on {date}.", "Your child *{student_name}* {attendance_action} this *{date}*."]
 };
 const DEFAULT_SMS_TEMPLATES = {
-  present: "Your child *{student_name}* {attendance_action} this *{date}*.",
-  late: "Your child *{student_name}* {attendance_action} this *{date}*.",
+  present: "Your child *{student_name}* {attendance_action} at *{time}* this *{date}*.",
+  late: "Your child *{student_name}* {attendance_action} at *{time}* this *{date}*.",
   absent: "Your child *{student_name}* {attendance_action} this *{date}*."
 };
 const DEFAULT_SMS_RUNTIME = {
@@ -276,6 +276,7 @@ function renderSmsTemplate(template, data = {}) {
     .replaceAll("{section}", data.section || "")
     .replaceAll("{period}", data.period || "")
     .replaceAll("{date}", data.date || "")
+    .replaceAll("{time}", data.time || "")
     .replaceAll("{status}", data.status || "")
     .replaceAll("{attendance_action}", data.attendanceAction || "");
 }
@@ -654,6 +655,7 @@ async function sendAttendanceNotification({
   period,
   date,
   status,
+  time = "",
   attendanceId = "",
   source = "attendance",
   test = false,
@@ -670,6 +672,7 @@ async function sendAttendanceNotification({
     section: studentData.sectionName || studentData.section || studentData.sectionId || "",
     period,
     date: formatSmsDate(date),
+    time,
     status,
     attendanceAction,
   })}`.slice(0, 320);
@@ -1053,7 +1056,11 @@ app.post("/attendance/record", requireStaffAuth, attendanceLimiter, async (req, 
     const scanDateTime = offlineSync ? offlineScanTime : new Date();
     const { date, time: localClock } = getAttendanceDateParts(scanDateTime);
     const time = new Intl.DateTimeFormat("en-US", { timeZone: process.env.ATTENDANCE_TIME_ZONE || "Asia/Manila", hour: "2-digit", minute: "2-digit" }).format(scanDateTime);
-    const status = period === "AM-1" && localClock > attendanceCutoff ? "late" : "present";
+    const status = ["AM-2", "PM-2"].includes(period)
+      ? "out"
+      : period === "AM-1" && localClock > attendanceCutoff
+        ? "late"
+        : "present";
     const id = createAttendanceId(studentId, studentCode, date);
     const attendanceRef = db.collection("attendance").doc(id);
     const recipientPhone = await resolveAttendanceSmsRecipient(db, studentId, studentData);
@@ -1110,6 +1117,7 @@ app.post("/attendance/record", requireStaffAuth, attendanceLimiter, async (req, 
       period,
       date,
       status,
+      time,
       attendanceId: id,
     });
     const { smsStatus, smsError, smsMode: smsModeForLog, smsReason } = notification;
@@ -1141,7 +1149,7 @@ app.post("/attendance/record", requireStaffAuth, attendanceLimiter, async (req, 
 
 app.post("/attendance/manual", requireStaffAuth, attendanceLimiter, async (req, res) => {
   const { studentId = "", period = "", status = "present", reason = "", override = false } = req.body || {};
-  const allowedStatuses = new Set(["present", "late", "absent", "excused"]);
+  const allowedStatuses = new Set(["present", "late", "absent", "excused", "out"]);
   if (!isValidStudentId(studentId)) return res.status(400).json({ error: "A valid studentId is required." });
   if (!attendancePeriods.includes(period)) return res.status(400).json({ error: "A valid attendance period is required." });
   if (!allowedStatuses.has(status)) return res.status(400).json({ error: "A valid manual attendance status is required." });
@@ -1165,6 +1173,9 @@ app.post("/attendance/manual", requireStaffAuth, attendanceLimiter, async (req, 
       const current = snapshot.exists ? snapshot.data() || {} : {};
       const scans = getAttendanceScans(current);
       const wasOverwrite = Boolean(scans[period]);
+      if (wasOverwrite && req.auth?.teacher === true && req.auth?.admin !== true) {
+        return { teacherModificationBlocked: true, period, scans };
+      }
       if (wasOverwrite && !override) return { duplicate: true, scans };
       markEarlierPeriodsAbsent(scans, period);
 
@@ -1197,6 +1208,12 @@ app.post("/attendance/manual", requireStaffAuth, attendanceLimiter, async (req, 
       transaction.set(attendanceRef, attendance, { merge: true });
       return { attendance, scans, wasOverwrite };
     });
+    if (result.teacherModificationBlocked) {
+      return res.status(403).json({
+        error: `Teachers cannot modify a scanned ${result.period || period} attendance record.`,
+        code: "scanned_record_locked"
+      });
+    }
     if (result.duplicate) {
       return res.status(409).json({ error: `This student already has an ${period} record today.`, code: "duplicate_scan", period });
     }
@@ -1221,6 +1238,7 @@ app.post("/attendance/manual", requireStaffAuth, attendanceLimiter, async (req, 
         period,
         date,
         status,
+        time,
         attendanceId,
         source: "manual_override",
       });

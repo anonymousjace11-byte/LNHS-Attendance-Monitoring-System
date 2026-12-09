@@ -15,6 +15,25 @@ function arrivalStatus(record) {
   return record.status;
 }
 
+function normalizeExportDate(value) {
+  if (!value) return '';
+  if (typeof value === 'string') return value.slice(0, 10);
+  if (value instanceof Date && !Number.isNaN(value.getTime())) return value.toISOString().slice(0, 10);
+  if (typeof value.toDate === 'function') {
+    const date = value.toDate();
+    if (!Number.isNaN(date.getTime())) return date.toISOString().slice(0, 10);
+  }
+  return '';
+}
+
+function getStudentIdentity(student) {
+  return {
+    id: String(student.id || '').trim(),
+    code: String(student.studentCode || student.code || student.studentId || student.id || '').trim(),
+    name: String(student.name || student.fullName || student.studentName || '').trim(),
+  };
+}
+
 function getPeriodScan(record, period) {
   if (record.scans) return record.scans[period] || null;
   if (period === 'AM-1' && record.status) return { time: record.time || '', status: record.status };
@@ -22,7 +41,7 @@ function getPeriodScan(record, period) {
 }
 
 function getSf2Mark(status) {
-  return ({ present: 'P', late: 'L', absent: 'A', excused: 'E', 'pending-sync': 'Q' })[String(status || '').toLowerCase()] || '';
+  return ({ present: 'P', late: 'L', absent: 'A', excused: 'E', out: 'O', 'pending-sync': 'Q' })[String(status || '').toLowerCase()] || '';
 }
 
 export default function Reports() {
@@ -99,14 +118,31 @@ export default function Reports() {
     () => attendanceWithQueued.filter((record) => record.date >= dateFrom && record.date <= dateTo),
     [attendanceWithQueued, dateFrom, dateTo],
   );
+  const eligibleSchoolDays = useMemo(() => {
+    const start = new Date(`${dateFrom}T12:00:00+08:00`);
+    const end = new Date(`${dateTo}T12:00:00+08:00`);
+    if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime()) || end < start) return 0;
+    let count = 0;
+    const cursor = new Date(start);
+    while (cursor <= end) {
+      const weekday = cursor.getUTCDay();
+      if (weekday !== 0 && weekday !== 6) count += 1;
+      cursor.setUTCDate(cursor.getUTCDate() + 1);
+    }
+    return count;
+  }, [dateFrom, dateTo]);
   const totals = {
     enrolled: roster.length,
     present: filteredAttendance.filter((record) => arrivalStatus(record) === 'present').length,
     late: filteredAttendance.filter((record) => arrivalStatus(record) === 'late').length,
   };
   totals.absent = filteredAttendance.filter((record) => arrivalStatus(record) === 'absent').length;
-  const overallRate = totals.enrolled
-    ? (Math.min(totals.present + totals.late, totals.enrolled) / totals.enrolled * 100).toFixed(1)
+  const rangeEligibleStudentDays = totals.enrolled * eligibleSchoolDays;
+  const overallRate = rangeEligibleStudentDays
+    ? ((totals.present + totals.late) / rangeEligibleStudentDays * 100).toFixed(1)
+    : '0.0';
+  const statusPercentage = (count) => rangeEligibleStudentDays
+    ? (count / rangeEligibleStudentDays * 100).toFixed(1)
     : '0.0';
 
   const sectionReport = useMemo(() => sections.map((section) => {
@@ -117,9 +153,10 @@ export default function Reports() {
     const late = records.filter((record) => arrivalStatus(record) === 'late').length;
     const enrolled = members.length;
     const absent = records.filter((record) => arrivalStatus(record) === 'absent').length;
-    const rate = enrolled ? Math.round((Math.min(present + late, enrolled) / enrolled) * 1000) / 10 : 0;
-    return { section: section.name, adviser: section.adviser || section.teacherName || section.teacher || '—', enrolled, present, late, absent, rate };
-  }), [sections, roster, filteredAttendance]);
+    const eligibleStudentDays = enrolled * eligibleSchoolDays;
+    const rate = eligibleStudentDays ? ((present + late) / eligibleStudentDays * 100).toFixed(1) : '0.0';
+    return { section: section.name, adviser: section.adviser || section.teacherName || section.teacher || '—', enrolled, present, late, absent, rate: Number(rate) };
+  }), [sections, roster, filteredAttendance, eligibleSchoolDays]);
 
   const sortedStudents = useMemo(() => [...students].sort((first, second) => {
     const firstName = String(first.name || first.studentCode || first.code || first.id || '');
@@ -248,8 +285,10 @@ export default function Reports() {
       : exportRoster;
     const recordsByStudentDate = new Map();
     exportRows.forEach((record) => {
-      const key = `${record.studentId}:${record.date}`;
-      const combined = recordsByStudentDate.get(key) || { ...record, scans: {} };
+        const recordDate = normalizeExportDate(record.date);
+      const studentIdentity = getStudentIdentity({ id: record.studentId, studentCode: record.studentCode });
+      const key = `${studentIdentity.id || studentIdentity.code}:${recordDate}`;
+      const combined = recordsByStudentDate.get(key) || { ...record, date: recordDate, scans: {} };
       PERIODS.forEach((period) => {
         const scan = getPeriodScan(record, period);
         if (scan) combined.scans[period] = scan;
@@ -268,10 +307,13 @@ export default function Reports() {
     const attendanceRows = [
       ['Student ID', 'Student Name', 'Date', 'Section', ...PERIODS.flatMap((period) => [`${period} Time`, `${period} Status`]), 'SMS'],
       ...reportStudents.flatMap((student) => reportDates.map((date) => {
-        const record = recordsByStudentDate.get(`${student.id}:${date}`) || { studentId: student.id, date, scans: {} };
+        const identity = getStudentIdentity(student);
+        const record = recordsByStudentDate.get(`${identity.id}:${date}`)
+          || recordsByStudentDate.get(`${identity.code}:${date}`)
+          || { studentId: identity.id, date, scans: {} };
         return [
-          student.studentCode || student.code || student.id,
-          student.name || '',
+          identity.code,
+          identity.name,
           date,
           student.sectionName || student.section || sections.find((section) => section.id === student.sectionId)?.name || '',
           ...PERIODS.flatMap((period) => {
@@ -390,10 +432,10 @@ export default function Reports() {
                 </thead>
                 <tbody>
                   <tr><td>Enrolled students</td><td className="num">{totals.enrolled}</td><td className="num">—</td></tr>
-                  <tr><td>Present</td><td className="num">{totals.present}</td><td className="num">{totals.enrolled ? `${(Math.min(totals.present, totals.enrolled) / totals.enrolled * 100).toFixed(1)}%` : '—'}</td></tr>
-                  <tr><td>Late</td><td className="num">{totals.late}</td><td className="num">{totals.enrolled ? `${(Math.min(totals.late, totals.enrolled) / totals.enrolled * 100).toFixed(1)}%` : '—'}</td></tr>
-                  <tr><td>Absent</td><td className="num">{totals.absent}</td><td className="num">{totals.enrolled ? `${(totals.absent / totals.enrolled * 100).toFixed(1)}%` : '—'}</td></tr>
-                  <tr className="report-summary__total"><td>Overall attendance</td><td className="num">{Math.min(totals.present + totals.late, totals.enrolled)}</td><td className="num">{overallRate}%</td></tr>
+                  <tr><td>Present</td><td className="num">{totals.present}</td><td className="num">{rangeEligibleStudentDays ? `${statusPercentage(totals.present)}%` : '—'}</td></tr>
+                  <tr><td>Late</td><td className="num">{totals.late}</td><td className="num">{rangeEligibleStudentDays ? `${statusPercentage(totals.late)}%` : '—'}</td></tr>
+                  <tr><td>Absent</td><td className="num">{rangeEligibleStudentDays ? `${statusPercentage(totals.absent)}%` : '—'}</td></tr>
+                  <tr className="report-summary__total"><td>Overall attendance</td><td className="num">{totals.present + totals.late}</td><td className="num">{rangeEligibleStudentDays ? `${overallRate}%` : '—'}</td></tr>
                 </tbody>
               </table>
             </div>
@@ -402,8 +444,13 @@ export default function Reports() {
           <section className="card report-block">
             <div className="card-header">
               <span className="card-title">School-wide Attendance Rate</span>
-              <span className="report-rate__value">{overallRate}%</span>
+              <span className="report-rate__value">{rangeEligibleStudentDays ? `${overallRate}%` : '—'}</span>
             </div>
+            <p className="field-hint px-4 pb-2">
+              {rangeEligibleStudentDays
+                ? `Denominator: ${totals.enrolled} active students × ${eligibleSchoolDays} weekdays = ${eligibleStudentDays} eligible student-days.`
+                : 'No eligible weekdays in the selected range.'}
+            </p>
             <div className="report-rate">
               <div className="report-rate__track">
                 <div className="report-rate__fill" style={{ width: `${Math.min(Number(overallRate), 100)}%` }} />

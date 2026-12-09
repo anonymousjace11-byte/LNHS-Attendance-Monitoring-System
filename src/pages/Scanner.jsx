@@ -62,7 +62,10 @@ function getSmsLabel(status) {
 function getStatusLabel(status) {
   if (status === 'present') return 'Present';
   if (status === 'late') return 'Late';
-    return 'Not recorded';
+  if (status === 'out') return 'Out';
+  if (status === 'absent') return 'Absent';
+  if (status === 'excused') return 'Excused';
+  return 'Not recorded';
 }
 
 const PERIODS = ['AM-1', 'AM-2', 'PM-1', 'PM-2'];
@@ -785,6 +788,7 @@ export default function Scanner() {
                 <option value="late">Late</option>
                 <option value="absent">Absent</option>
                 <option value="excused">Excused</option>
+                <option value="out">Out</option>
               </select>
             </div>
             <div>
