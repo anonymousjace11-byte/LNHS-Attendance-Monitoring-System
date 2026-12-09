@@ -434,7 +434,7 @@ export default function Reports() {
                   <tr><td>Enrolled students</td><td className="num">{totals.enrolled}</td><td className="num">—</td></tr>
                   <tr><td>Present</td><td className="num">{totals.present}</td><td className="num">{rangeEligibleStudentDays ? `${statusPercentage(totals.present)}%` : '—'}</td></tr>
                   <tr><td>Late</td><td className="num">{totals.late}</td><td className="num">{rangeEligibleStudentDays ? `${statusPercentage(totals.late)}%` : '—'}</td></tr>
-                  <tr><td>Absent</td><td className="num">{rangeEligibleStudentDays ? `${statusPercentage(totals.absent)}%` : '—'}</td></tr>
+                  <tr><td>Absent</td><td className="num">{totals.absent}</td><td className="num">{rangeEligibleStudentDays ? `${statusPercentage(totals.absent)}%` : '—'}</td></tr>
                   <tr className="report-summary__total"><td>Overall attendance</td><td className="num">{totals.present + totals.late}</td><td className="num">{rangeEligibleStudentDays ? `${overallRate}%` : '—'}</td></tr>
                 </tbody>
               </table>
@@ -448,7 +448,7 @@ export default function Reports() {
             </div>
             <p className="field-hint px-4 pb-2">
               {rangeEligibleStudentDays
-                ? `Denominator: ${totals.enrolled} active students × ${eligibleSchoolDays} weekdays = ${eligibleStudentDays} eligible student-days.`
+                ? `Denominator: ${totals.enrolled} active students × ${eligibleSchoolDays} weekdays = ${rangeEligibleStudentDays} eligible student-days.`
                 : 'No eligible weekdays in the selected range.'}
             </p>
             <div className="report-rate">
