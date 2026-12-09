@@ -724,7 +724,7 @@ export function DataProvider({ children }) {
     return result;
   };
   const saveAttendanceSettings = (cutoff) => adminRequest('/admin/settings/attendance', 'POST', { cutoff });
-  const saveSmsTemplates = async ({ present, late, absent }) => adminRequest('/admin/settings/sms-templates', 'POST', { present, late, absent });
+  const saveSmsTemplates = async ({ present, late, absent, excused }) => adminRequest('/admin/settings/sms-templates', 'POST', { present, late, absent, excused });
   const saveSmsRuntime = async ({ mode, disabled, dailyCapPerStudent }) => adminRequest('/admin/settings/sms-runtime', 'POST', { mode, disabled, dailyCapPerStudent });
   const sendAutomaticSmsTest = (studentId) => adminRequest('/admin/sms/test-auto', 'POST', { studentId, confirmation: 'SEND_TEST_SMS' });
   async function generateStudentQr(student) {

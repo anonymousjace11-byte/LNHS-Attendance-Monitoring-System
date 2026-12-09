@@ -13,6 +13,12 @@ const crypto = require("crypto");
 const rateLimit = require("express-rate-limit");
 const helmet = require("helmet");
 const { countSmsLogsForStudent } = require("./smsRuntime");
+const {
+  dispatchSms,
+  getAttendanceAction,
+  getSmsTemplateKey,
+  shouldNotifyManualAttendance,
+} = require("./smsNotifications");
 
 const app = express();
 const isProduction = process.env.NODE_ENV === "production" || Boolean(process.env.K_SERVICE);
@@ -27,12 +33,14 @@ const smsResendLimit = 3;
 const LEGACY_SMS_TEMPLATES = {
   present: ["Your child {student_name} was marked Present for {period} on {date}.", "Your child {student_name} {attendance_action} on {date}.", "Your child *{student_name}* {attendance_action} this *{date}*."],
   late: ["Your child {student_name} was marked Late for {period} on {date}.", "Your child {student_name} {attendance_action} on {date}.", "Your child *{student_name}* {attendance_action} this *{date}*."],
-  absent: ["Your child {student_name} was marked Absent for {period} on {date}.", "Your child *{student_name}* {attendance_action} this *{date}*."]
+  absent: ["Your child {student_name} was marked Absent for {period} on {date}.", "Your child *{student_name}* {attendance_action} this *{date}*."],
+  excused: []
 };
 const DEFAULT_SMS_TEMPLATES = {
   present: "Your child *{student_name}* {attendance_action} at *{time}* this *{date}*.",
   late: "Your child *{student_name}* {attendance_action} at *{time}* this *{date}*.",
-  absent: "Your child *{student_name}* {attendance_action} this *{date}*."
+  absent: "Your child *{student_name}* {attendance_action} this *{date}*.",
+  excused: "Your child *{student_name}* {attendance_action} this *{date}*."
 };
 const DEFAULT_SMS_RUNTIME = {
   mode: "inherit",
@@ -298,7 +306,8 @@ async function loadSmsTemplates(db) {
     return {
       present: resolveTemplate("present"),
       late: resolveTemplate("late"),
-      absent: resolveTemplate("absent")
+      absent: resolveTemplate("absent"),
+      excused: resolveTemplate("excused")
     };
   } catch (error) {
     console.error("SMS template read error:", error.message);
@@ -602,42 +611,33 @@ app.post("/admin/upload-profile-photo", async (req, res) => {
 
 async function sendViaProvider({ to, message, settings = {}, smsGuard }) {
   const guard = smsGuard || await checkSmsAllowed(settings.db, { studentId: settings.studentId });
-  if (!guard.allowed) {
-    return {
-      status: guard.mode === "disabled" ? "skipped-disabled" : "skipped-capped",
-      mode: guard.mode,
-      reason: guard.reason
-    };
-  }
-  if (guard.mode === "simulated") {
-    return { status: "simulated", mode: "simulated", reason: guard.reason || "" };
-  }
+  return dispatchSms(guard, async () => {
+    const mode = guard.mode || settings.smsMode || smsMode;
 
-  const mode = guard.mode || settings.smsMode || smsMode;
-
-  if (!smsGatewayConfigured) {
-    const reason = smsProvider === "iprog"
-      ? "IPROG_API_TOKEN is not configured"
-      : smsProvider === "semaphore"
-        ? "SEMAPHORE_API_KEY is not configured"
-        : `Unsupported SMS_PROVIDER: ${smsProvider}`;
-    return { status: "unconfigured", mode, reason, error: reason };
-  }
-
-  try {
-    if (smsProvider === "iprog") {
-      const result = await sendIprogSms(message, to);
-      return {
-        status: "sent",
-        mode,
-        reason: `Accepted by IPROG queue; delivery is not confirmed (message ${result.message_id}).`,
-      };
+    if (!smsGatewayConfigured) {
+      const reason = smsProvider === "iprog"
+        ? "IPROG_API_TOKEN is not configured"
+        : smsProvider === "semaphore"
+          ? "SEMAPHORE_API_KEY is not configured"
+          : `Unsupported SMS_PROVIDER: ${smsProvider}`;
+      return { status: "unconfigured", mode, reason, error: reason };
     }
-    await sendSemaphoreSms(message, to);
-    return { status: "sent", mode, reason: "" };
-  } catch (error) {
-    return { status: "failed", mode, reason: error.message, error: error.message };
-  }
+
+    try {
+      if (smsProvider === "iprog") {
+        const result = await sendIprogSms(message, to);
+        return {
+          status: "sent",
+          mode,
+          reason: `Accepted by IPROG queue; delivery is not confirmed (message ${result.message_id}).`,
+        };
+      }
+      await sendSemaphoreSms(message, to);
+      return { status: "sent", mode, reason: "" };
+    } catch (error) {
+      return { status: "failed", mode, reason: error.message, error: error.message };
+    }
+  });
 }
 
 async function resolveAttendanceSmsRecipient(db, studentId, studentData = {}) {
@@ -661,12 +661,12 @@ async function sendAttendanceNotification({
   test = false,
 }) {
   const templates = await loadSmsTemplates(db);
-  const template = status === "late" ? templates.late : status === "absent" ? templates.absent : templates.present;
-  const attendanceAction = ["AM-1", "PM-1"].includes(period)
+  const template = templates[getSmsTemplateKey(status)];
+  const attendanceAction = getAttendanceAction(status, period) || (["AM-1", "PM-1"].includes(period)
     ? `entered the classroom and was marked as *${status}*`
     : ["AM-2", "PM-2"].includes(period)
       ? "left the classroom"
-      : `was marked as *${status}* for ${period}`;
+      : `was marked as *${status}* for ${period}`);
   const message = `${test ? "[TEST] " : ""}${renderSmsTemplate(template, {
     studentName: studentName || studentData.name || studentData.studentCode || studentData.code || studentId,
     section: studentData.sectionName || studentData.section || studentData.sectionId || "",
@@ -1226,7 +1226,7 @@ app.post("/attendance/manual", requireStaffAuth, attendanceLimiter, async (req, 
       details: { studentId, sectionId, period, status, override, reason: String(reason).trim().slice(0, 240) },
     });
 
-    if (result.wasOverwrite) {
+    if (shouldNotifyManualAttendance({ status, wasOverwrite: result.wasOverwrite })) {
       const recipientPhone = await resolveAttendanceSmsRecipient(db, studentId, student);
       const notification = await sendAttendanceNotification({
         db,
@@ -2004,7 +2004,8 @@ app.post("/admin/settings/sms-templates", async (req, res) => {
   const authResult = await verifyAdminRequest(req);
   if (authResult.error) return res.status(getFirebaseErrorStatus(authResult.error)).json({ success: false, error: authResult.error });
   const { present, late, absent } = req.body || {};
-  const templateValues = { present, late, absent };
+  const excused = typeof req.body?.excused === "string" ? req.body.excused : DEFAULT_SMS_TEMPLATES.excused;
+  const templateValues = { present, late, absent, excused };
   const invalidTemplate = Object.values(templateValues).some(value =>
     typeof value !== "string" || !value.trim() || value.length > 320
   );
@@ -2017,7 +2018,8 @@ app.post("/admin/settings/sms-templates", async (req, res) => {
     const templates = {
       present: present.trim(),
       late: late.trim(),
-      absent: absent.trim()
+      absent: absent.trim(),
+      excused: excused.trim()
     };
     await db.collection("settings").doc("sms_templates").set({
       ...templates,

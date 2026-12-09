@@ -3543,6 +3543,33 @@ html[data-theme='dark'] .scanner-clock__face { padding: 1rem; background: var(--
   border: 0;
 }
 .settings-runtime__mode:disabled { opacity: .65; }
+.settings-sms-provider-card,
+.settings-sms-card {
+  display: grid;
+  gap: .75rem;
+  padding: 1rem;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--bg-card);
+}
+.settings-sms-provider-card {
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+}
+.settings-sms-provider-card > div { display: grid; gap: .35rem; }
+.settings-sms-provider-card strong { font-size: 1rem; }
+.settings-sms-provider-card__status {
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  padding: .35rem .65rem;
+  font-size: .72rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.settings-sms-provider-card__status.is-ready { background: var(--positive-bg); color: var(--positive); border-color: var(--positive-border); }
+.settings-sms-provider-card__status.is-error { background: var(--danger-bg); color: var(--danger); border-color: var(--danger-border); }
+.settings-sms-card { margin-top: .25rem; }
+.settings-sms-card .settings-section__title--spaced { margin-top: 0; }
 
 @media (max-width: 600px) {
   .overflow-x-auto,

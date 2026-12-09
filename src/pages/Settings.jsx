@@ -12,7 +12,8 @@ import { useTheme } from '../context/ThemeContext';
 const DEFAULT_SMS_TEMPLATES = {
   present: 'Your child *{student_name}* {attendance_action} at *{time}* this *{date}*.',
   late: 'Your child *{student_name}* {attendance_action} at *{time}* this *{date}*.',
-  absent: 'Your child *{student_name}* {attendance_action} this *{date}*.'
+  absent: 'Your child *{student_name}* {attendance_action} this *{date}*.',
+  excused: 'Your child *{student_name}* {attendance_action} this *{date}*.'
 };
 const LEGACY_SMS_TEMPLATES = {
   present: [
@@ -28,7 +29,8 @@ const LEGACY_SMS_TEMPLATES = {
   absent: [
     'Your child {student_name} was marked Absent for {period} on {date}.',
     'Your child *{student_name}* {attendance_action} this *{date}*.'
-  ]
+  ],
+  excused: []
 };
 const DEFAULT_SMS_RUNTIME = { mode: 'inherit', disabled: false, dailyCapPerStudent: 4 };
 
@@ -50,18 +52,16 @@ export default function Settings() {
   const [cutoff, setCutoff] = useState('07:30');
   const [qrValidity, setQrValidity] = useState('365');
   const [allowRescan, setAllowRescan] = useState(true);
-  const [smsSender, setSmsSender] = useState('LNHS');
   const [gatewayConfigured, setGatewayConfigured] = useState(false);
   const [gatewayProvider, setGatewayProvider] = useState('semaphore');
   const [gatewayCredential, setGatewayCredential] = useState('SEMAPHORE_API_KEY');
   const [gatewayLoading, setGatewayLoading] = useState(true);
   const [gatewayLoadFailed, setGatewayLoadFailed] = useState(false);
-  const [notifyPresent, setNotifyPresent] = useState(true);
-  const [notifyLate, setNotifyLate] = useState(true);
-  const [simulateSms, setSimulateSms] = useState(false);
+
   const [presentTemplate, setPresentTemplate] = useState(DEFAULT_SMS_TEMPLATES.present);
   const [lateTemplate, setLateTemplate] = useState(DEFAULT_SMS_TEMPLATES.late);
   const [absentTemplate, setAbsentTemplate] = useState(DEFAULT_SMS_TEMPLATES.absent);
+  const [excusedTemplate, setExcusedTemplate] = useState(DEFAULT_SMS_TEMPLATES.excused);
   const [templatesLoadFailed, setTemplatesLoadFailed] = useState(false);
   const [templatesSaving, setTemplatesSaving] = useState(false);
   const [templatesFeedback, setTemplatesFeedback] = useState(null);
@@ -122,6 +122,7 @@ export default function Settings() {
         setPresentTemplate(resolveTemplate('present'));
         setLateTemplate(resolveTemplate('late'));
         setAbsentTemplate(resolveTemplate('absent'));
+        setExcusedTemplate(resolveTemplate('excused'));
       })
       .catch(() => {
         if (active) setTemplatesLoadFailed(true);
@@ -176,7 +177,7 @@ export default function Settings() {
     setTemplatesSaving(true);
     setTemplatesFeedback(null);
     try {
-      await saveSmsTemplates({ present: presentTemplate, late: lateTemplate, absent: absentTemplate });
+      await saveSmsTemplates({ present: presentTemplate, late: lateTemplate, absent: absentTemplate, excused: excusedTemplate });
       setTemplatesFeedback({ type: 'success', text: 'SMS templates saved.' });
     } catch (error) {
       setTemplatesFeedback({ type: 'error', text: error?.message || 'Unable to save SMS templates.' });
@@ -192,7 +193,7 @@ export default function Settings() {
     try {
       const result = await sendAutomaticSmsTest(smsTestStudentId);
       if (result.status === 'sent') {
-        setSmsTestFeedback({ type: 'success', text: 'IPROG accepted the test message. Phone delivery is not confirmed.' });
+        setSmsTestFeedback({ type: 'success', text: `${gatewayProvider === 'semaphore' ? 'Semaphore' : 'SMS gateway'} accepted the test message. Phone delivery is not confirmed.` });
       } else if (result.status === 'simulated') {
         setSmsTestFeedback({ type: 'warn', text: 'SMS was simulated; no real message was sent.' });
       } else {
@@ -402,38 +403,20 @@ export default function Settings() {
 
             {tab === 'sms' && (
               <div className="settings-section">
-                <h2 className="settings-section__title">SMS Provider Configuration</h2>
-                <Alert type="warn">SMS credentials are stored in server environment variables only. Never paste API keys here; this form configures non-secret settings only.</Alert>
+                <h2 className="settings-section__title">SMS Provider</h2>
                 {gatewayLoadFailed && <Alert type="error">SMS provider settings could not be loaded.</Alert>}
-                <fieldset className="settings-runtime__mode" disabled={gatewayLoading}>
-                  <legend className="field-label">Active SMS provider</legend>
-                  <div className="checkbox-row">
-                    <span>{gatewayProvider === 'iprog' ? 'IPROG SMS' : 'Semaphore'}</span>
-                    <span className="settings-section__hint">{gatewayLoading ? 'Checking configuration…' : gatewayConfigured ? 'Configured on server' : `${gatewayCredential} is missing`}</span>
+                <div className="settings-sms-provider-card">
+                  <div>
+                    <span className="field-label">Active provider</span>
+                    <strong>{gatewayLoading ? 'Checking…' : gatewayProvider === 'iprog' ? 'IPROG SMS' : 'Semaphore'}</strong>
                   </div>
-                </fieldset>
-                {gatewayProvider === 'semaphore' && (
-                  <FormField label="Sender Name / Short Code" id="sms-sender">
-                    <input id="sms-sender" className="field-input" value={smsSender} onChange={(event) => setSmsSender(event.target.value)} />
-                  </FormField>
-                )}
-                {gatewayProvider === 'iprog' && <p className="settings-section__hint">Configure the approved sender name in your IPROG account.</p>}
-                <div className="settings-checkboxes">
-                  <label className="checkbox-row">
-                    <input type="checkbox" checked={simulateSms} onChange={(event) => setSimulateSms(event.target.checked)} />
-                    <span>Simulate SMS (test mode; no real messages sent)</span>
-                  </label>
-                  <label className="checkbox-row">
-                    <input type="checkbox" checked={notifyPresent} onChange={(event) => setNotifyPresent(event.target.checked)} />
-                    <span>Notify parents on Present</span>
-                  </label>
-                  <label className="checkbox-row">
-                    <input type="checkbox" checked={notifyLate} onChange={(event) => setNotifyLate(event.target.checked)} />
-                    <span>Notify parents on Late</span>
-                  </label>
+                  <span className={`settings-sms-provider-card__status ${gatewayConfigured ? 'is-ready' : 'is-error'}`}>
+                    {gatewayLoading ? 'Checking server configuration' : gatewayConfigured ? 'Configured on server' : `${gatewayCredential} missing`}
+                  </span>
                 </div>
+                <p className="settings-section__hint">Provider credentials are managed by the server administrator. This page does not store API keys.</p>
 
-                <div id="sms-runtime-control" ref={runtimeSectionRef}>
+                <div id="sms-runtime-control" ref={runtimeSectionRef} className="settings-sms-card">
                   <h2 className="settings-section__title settings-section__title--spaced">Runtime SMS Control</h2>
                   <p className="settings-section__hint">These settings override the server's default SMS mode. Changes take effect immediately — no server restart required.</p>
                   {runtimeLoadFailed && <Alert type="warn">Using safe defaults — runtime settings could not be loaded.</Alert>}
@@ -480,7 +463,8 @@ export default function Settings() {
                   </Button>
                 </div>
 
-                <h2 className="settings-section__title settings-section__title--spaced">Test Automatic SMS</h2>
+                <div className="settings-sms-card">
+                <h2 className="settings-section__title">Test Automatic SMS</h2>
                 <p className="settings-section__hint">Sends the Present template with a [TEST] prefix through the same guardian lookup, runtime guard, and provider function used after a scan. It does not create an attendance record and counts toward the daily cap.</p>
                 <FormField label="Test student" id="sms-test-student">
                   <select id="sms-test-student" className="field-input" value={smsTestStudentId} onChange={(event) => { setSmsTestStudentId(event.target.value); setSmsTestConfirmed(false); setSmsTestFeedback(null); }}>
@@ -499,7 +483,10 @@ export default function Settings() {
                   <MessageSquare size={14} /> Send one test SMS
                 </Button>
 
-                <h2 className="settings-section__title settings-section__title--spaced">Message Templates</h2>
+                </div>
+
+                <div className="settings-sms-card">
+                <h2 className="settings-section__title">Message Templates</h2>
                 <p className="settings-section__hint">Placeholders: {'{student_name}'}, {'{section}'}, {'{period}'}, {'{date}'}, {'{time}'}, {'{status}'}, {'{attendance_action}'}. These are filled in when the message is sent.</p>
                 {templatesLoadFailed && <Alert type="warn">Using default templates — could not load saved ones.</Alert>}
                 {templatesFeedback && <Alert type={templatesFeedback.type}>{templatesFeedback.text}</Alert>}
@@ -540,9 +527,22 @@ export default function Settings() {
                   />
                   <p className="field-hint text-right">{absentTemplate.length} / 320</p>
                 </div>
+                <div>
+                  <label className="field-label" htmlFor="sms-template-excused">Excused message</label>
+                  <textarea
+                    id="sms-template-excused"
+                    className="field-input"
+                    rows={3}
+                    maxLength={320}
+                    value={excusedTemplate}
+                    onChange={(event) => { setExcusedTemplate(event.target.value); setTemplatesFeedback(null); }}
+                  />
+                  <p className="field-hint text-right">{excusedTemplate.length} / 320</p>
+                </div>
                 <Button variant="primary" onClick={handleSaveSmsTemplates} loading={templatesSaving}>
                   {templatesSaving ? 'Saving...' : 'Save Templates'}
                 </Button>
+                </div>
               </div>
             )}
 

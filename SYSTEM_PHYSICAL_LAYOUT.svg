@@ -1,0 +1,106 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="1000" viewBox="0 0 1600 1000" role="img" aria-labelledby="title description">
+  <title id="title">LNHS Attendance Monitoring System Physical Layout</title>
+  <desc id="description">Physical architecture showing school users and QR scanner, Vercel frontend, Render API, Firebase Authentication and Firestore, Semaphore SMS, and parent phones.</desc>
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M 0 0 L 10 5 L 0 10 z" fill="#344b5e"/></marker>
+    <style>
+      text{font-family:Arial,Helvetica,sans-serif;fill:#172b3a}
+      .title{font-size:32px;font-weight:700}.subtitle{font-size:16px;fill:#526575}
+      .zone{font-size:18px;font-weight:700;letter-spacing:1px;fill:#496172}
+      .node-title{font-size:20px;font-weight:700}.node-copy{font-size:15px;fill:#425a6b}
+      .edge{fill:none;stroke:#344b5e;stroke-width:3;marker-end:url(#arrow)}
+      .edge-both{fill:none;stroke:#344b5e;stroke-width:3;marker-start:url(#arrow);marker-end:url(#arrow)}
+      .edge-dash{fill:none;stroke:#657b8a;stroke-width:2.5;stroke-dasharray:8 7;marker-end:url(#arrow)}
+      .label{font-size:14px;font-weight:600;fill:#344b5e}
+      .school{fill:#f1f7f5;stroke:#80a99b;stroke-width:2}.host{fill:#f2f6fb;stroke:#819ab1;stroke-width:2}.external{fill:#fff7ea;stroke:#c49c59;stroke-width:2}
+      .zonebox{fill:none;stroke:#c2d0d5;stroke-width:2;stroke-dasharray:7 7}
+    </style>
+  </defs>
+  <rect width="1600" height="1000" fill="#ffffff"/>
+  <text x="60" y="64" class="title">LNHS Attendance Monitoring System</text>
+  <text x="60" y="96" class="subtitle">Physical deployment and attendance notification flow</text>
+
+  <rect x="40" y="135" width="420" height="790" rx="12" class="zonebox"/>
+  <text x="65" y="170" class="zone">SCHOOL PREMISES</text>
+  <rect x="495" y="135" width="700" height="790" rx="12" class="zonebox"/>
+  <text x="520" y="170" class="zone">HOSTED CLOUD SERVICES</text>
+  <rect x="1230" y="135" width="330" height="790" rx="12" class="zonebox"/>
+  <text x="1255" y="170" class="zone">EXTERNAL USERS</text>
+
+  <rect x="95" y="205" width="300" height="100" rx="8" class="school"/>
+  <text x="245" y="245" text-anchor="middle" class="node-title">Student QR ID</text>
+  <text x="245" y="275" text-anchor="middle" class="node-copy">QR code presented for scanning</text>
+
+  <rect x="95" y="355" width="300" height="100" rx="8" class="school"/>
+  <text x="245" y="395" text-anchor="middle" class="node-title">USB QR Scanner</text>
+  <text x="245" y="425" text-anchor="middle" class="node-copy">Keyboard / HID input</text>
+
+  <rect x="75" y="525" width="340" height="150" rx="8" class="school"/>
+  <text x="245" y="567" text-anchor="middle" class="node-title">Staff Workstation</text>
+  <text x="245" y="597" text-anchor="middle" class="node-copy">Browser-based attendance system</text>
+  <text x="245" y="625" text-anchor="middle" class="node-copy">Admin and teacher access</text>
+  <text x="245" y="650" text-anchor="middle" class="node-copy">Scans attendance; reviews records</text>
+
+  <rect x="95" y="755" width="300" height="105" rx="8" class="school"/>
+  <text x="245" y="797" text-anchor="middle" class="node-title">Browser Offline Queue</text>
+  <text x="245" y="827" text-anchor="middle" class="node-copy">Pending records sync when online</text>
+
+  <rect x="545" y="220" width="260" height="120" rx="8" class="host"/>
+  <text x="675" y="265" text-anchor="middle" class="node-title">Vercel</text>
+  <text x="675" y="295" text-anchor="middle" class="node-copy">Hosts React web frontend</text>
+  <text x="675" y="320" text-anchor="middle" class="node-copy">Serves app to browsers</text>
+
+  <rect x="875" y="220" width="270" height="120" rx="8" class="host"/>
+  <text x="1010" y="265" text-anchor="middle" class="node-title">Firebase Authentication</text>
+  <text x="1010" y="295" text-anchor="middle" class="node-copy">User sign-in and identity tokens</text>
+  <text x="1010" y="320" text-anchor="middle" class="node-copy">API validates user identity</text>
+
+  <rect x="545" y="475" width="260" height="130" rx="8" class="host"/>
+  <text x="675" y="520" text-anchor="middle" class="node-title">Render API</text>
+  <text x="675" y="550" text-anchor="middle" class="node-copy">Node.js / Express backend</text>
+  <text x="675" y="578" text-anchor="middle" class="node-copy">Checks requests and processes scans</text>
+
+  <rect x="875" y="475" width="270" height="130" rx="8" class="host"/>
+  <text x="1010" y="520" text-anchor="middle" class="node-title">Firebase Firestore</text>
+  <text x="1010" y="550" text-anchor="middle" class="node-copy">Attendance and student records</text>
+  <text x="1010" y="578" text-anchor="middle" class="node-copy">Users, sections, settings, and logs</text>
+
+  <rect x="545" y="735" width="260" height="115" rx="8" class="host"/>
+  <text x="675" y="780" text-anchor="middle" class="node-title">Semaphore</text>
+  <text x="675" y="810" text-anchor="middle" class="node-copy">SMS gateway (when enabled)</text>
+  <text x="675" y="835" text-anchor="middle" class="node-copy">Runtime default: simulated</text>
+
+  <rect x="1250" y="735" width="290" height="115" rx="8" class="external"/>
+  <text x="1395" y="780" text-anchor="middle" class="node-title">Parent / Guardian Phone</text>
+  <text x="1395" y="812" text-anchor="middle" class="node-copy">Receives attendance SMS notice</text>
+
+  <path d="M245 305 V355" class="edge"/>
+  <text x="258" y="338" class="label">presents QR</text>
+  <path d="M245 455 V525" class="edge"/>
+  <text x="258" y="497" class="label">QR text</text>
+
+  <path d="M415 553 H470 V280 H545" class="edge"/>
+  <text x="430" y="540" class="label">loads frontend</text>
+  <path d="M415 580 H485 V388 H1010 V340" class="edge-both"/>
+  <text x="602" y="380" class="label">sign-in / token validation</text>
+  <path d="M415 612 H500 V650 H1010 V605" class="edge-both"/>
+  <text x="620" y="642" class="label">authorized Firestore reads/writes</text>
+  <path d="M415 640 H480 V585 H545" class="edge"/>
+  <text x="432" y="630" class="label">HTTPS API + ID token</text>
+
+  <path d="M805 525 H875" class="edge-both"/>
+  <text x="809" y="512" class="label">Admin SDK</text>
+  <path d="M675 475 V420 H1010 V340" class="edge"/>
+  <text x="780" y="410" class="label">verify ID token</text>
+  <path d="M675 605 V735" class="edge"/>
+  <text x="690" y="680" class="label">approved SMS request</text>
+  <path d="M805 792 H1250" class="edge"/>
+  <text x="935" y="780" class="label">SMS (if sending is enabled)</text>
+
+  <path d="M245 675 V755" class="edge-dash"/>
+  <text x="258" y="720" class="label">offline records</text>
+  <path d="M395 808 H460 V690 H520 V580 H545" class="edge-dash"/>
+  <text x="403" y="796" class="label">sync after reconnect</text>
+
+  <text x="60" y="960" class="subtitle">Based on the project deployment configuration. Network links represent logical communication paths; exact hardware models and network equipment are not specified.</text>
+</svg>

@@ -23,8 +23,6 @@ services:
         value: LNHS
       - key: SMS_PROVIDER
         value: semaphore
-      - key: IPROG_API_TOKEN
-        sync: false
       - key: SMS_MODE
         value: simulated
       - key: ATTENDANCE_TIME_ZONE
