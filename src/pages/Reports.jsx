@@ -48,9 +48,9 @@ export default function Reports() {
   const now = new Date();
   const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Manila' }).format(now);
   const monthStart = `${today.slice(0, 8)}01`;
-  const [dateFrom, setDateFrom] = useState(monthStart);
+  const [dateFrom, setDateFrom] = useState(today);
   const [dateTo, setDateTo]     = useState(today);
-  const [datePreset, setDatePreset] = useState('month');
+  const [datePreset, setDatePreset] = useState('day');
   const [tab, setTab]           = useState('summary');
   const [selectedStudentId, setSelectedStudentId] = useState('');
   const [exportScope, setExportScope] = useState('full');
