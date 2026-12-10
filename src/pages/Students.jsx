@@ -231,7 +231,7 @@ function StudentModal({ onClose, onSave, existing, studentCodes, sections, advis
               {TRACK_OPTIONS.map((track) => <option key={track}>{track}</option>)}
             </select>
           </FormField>
-          <FormField label="Strand / Course" id="strand">
+          <FormField label="Strand" id="strand">
             <select id="strand" className="field-input" value={form.strand} onChange={(event) => {
               setForm((current) => ({ ...current, strand: event.target.value, sectionId: '', section: '' }));
             }}>
@@ -575,7 +575,7 @@ export default function Students() {
               <SortableHeader label="Student ID" column="studentId" sortColumn={sortColumn} sortDirection={sortDirection} onSort={changeSort} />
               <SortableHeader label="Name" column="name" sortColumn={sortColumn} sortDirection={sortDirection} onSort={changeSort} />
               <SortableHeader label="Track" column="track" sortColumn={sortColumn} sortDirection={sortDirection} onSort={changeSort} />
-              <SortableHeader label="Strand / Course" column="strand" sortColumn={sortColumn} sortDirection={sortDirection} onSort={changeSort} />
+              <SortableHeader label="Strand" column="strand" sortColumn={sortColumn} sortDirection={sortDirection} onSort={changeSort} />
               <SortableHeader label="Section" column="section" sortColumn={sortColumn} sortDirection={sortDirection} onSort={changeSort} />
               <th>Adviser</th><th>Parent Contact</th>
               <SortableHeader label="Status" column="status" sortColumn={sortColumn} sortDirection={sortDirection} onSort={changeSort} />
