@@ -19,6 +19,7 @@ const {
   getSmsTemplateKey,
   shouldNotifyManualAttendance,
 } = require("./smsNotifications");
+const { fingerprintAttendanceIds, getAttendanceCleanupRange } = require("./attendanceCleanup");
 
 const app = express();
 const isProduction = process.env.NODE_ENV === "production" || Boolean(process.env.K_SERVICE);
@@ -2040,6 +2041,23 @@ app.post("/admin/settings/sms-templates", async (req, res) => {
   }
 });
 
+app.get("/admin/settings/attendance", async (req, res) => {
+  const authResult = await verifyAdminRequest(req);
+  if (authResult.error) return res.status(getFirebaseErrorStatus(authResult.error)).json({ error: authResult.error });
+  try {
+    const snapshot = await getFirestore(authResult.adminSdk).collection("settings").doc("attendance").get();
+    const storedCutoff = snapshot.exists ? String(snapshot.data()?.cutoff || "") : "";
+    const environmentCutoff = process.env.ATTENDANCE_CUTOFF || "07:30";
+    const cutoff = /^([01]\d|2[0-3]):[0-5]\d$/.test(storedCutoff)
+      ? storedCutoff
+      : /^([01]\d|2[0-3]):[0-5]\d$/.test(environmentCutoff) ? environmentCutoff : "07:30";
+    return res.json({ success: true, cutoff });
+  } catch (error) {
+    console.error("Attendance settings read error:", error);
+    return res.status(500).json({ error: "Failed to load attendance settings." });
+  }
+});
+
 app.post("/admin/settings/attendance", async (req, res) => {
   const authResult = await verifyAdminRequest(req);
   if (authResult.error) return res.status(getFirebaseErrorStatus(authResult.error)).json({ error: authResult.error });
@@ -2053,6 +2071,85 @@ app.post("/admin/settings/attendance", async (req, res) => {
   } catch (error) {
     console.error("Attendance settings write error:", error);
     return res.status(500).json({ error: "Failed to save attendance settings." });
+  }
+});
+
+app.post("/admin/attendance/cleanup-preview", async (req, res) => {
+  const authResult = await verifyAdminRequest(req);
+  if (authResult.error) return res.status(getFirebaseErrorStatus(authResult.error)).json({ error: authResult.error });
+
+  let range;
+  try {
+    range = getAttendanceCleanupRange(req.body?.period, req.body?.date);
+  } catch (error) {
+    return res.status(400).json({ error: error.message });
+  }
+
+  try {
+    const snapshot = await getFirestore(authResult.adminSdk).collection("attendance")
+      .where("date", ">=", range.startDate)
+      .where("date", "<=", range.endDate)
+      .get();
+    const recordIds = snapshot.docs.map((document) => document.id);
+    return res.json({
+      success: true,
+      ...range,
+      period: req.body.period,
+      count: recordIds.length,
+      fingerprint: fingerprintAttendanceIds(recordIds),
+    });
+  } catch (error) {
+    console.error("Attendance cleanup preview error:", error);
+    return res.status(500).json({ error: "Unable to preview attendance cleanup." });
+  }
+});
+
+app.post("/admin/attendance/cleanup", async (req, res) => {
+  const authResult = await verifyAdminRequest(req);
+  if (authResult.error) return res.status(getFirebaseErrorStatus(authResult.error)).json({ error: authResult.error });
+  if (req.body?.confirmation !== "DELETE") {
+    return res.status(400).json({ error: "Type DELETE to confirm attendance cleanup." });
+  }
+  if (!/^[a-f0-9]{64}$/.test(String(req.body?.fingerprint || ""))) {
+    return res.status(400).json({ error: "A valid cleanup preview is required." });
+  }
+
+  let range;
+  try {
+    range = getAttendanceCleanupRange(req.body?.period, req.body?.date);
+  } catch (error) {
+    return res.status(400).json({ error: error.message });
+  }
+
+  try {
+    const db = getFirestore(authResult.adminSdk);
+    const collection = db.collection("attendance");
+    const snapshot = await collection
+      .where("date", ">=", range.startDate)
+      .where("date", "<=", range.endDate)
+      .get();
+    const recordIds = snapshot.docs.map((document) => document.id);
+    if (fingerprintAttendanceIds(recordIds) !== req.body.fingerprint) {
+      return res.status(409).json({ error: "Attendance changed since preview. Refresh the preview before deleting." });
+    }
+    if (snapshot.empty) return res.status(409).json({ error: "No attendance records match this preview." });
+
+    for (let offset = 0; offset < snapshot.docs.length; offset += 450) {
+      const batch = db.batch();
+      snapshot.docs.slice(offset, offset + 450).forEach((document) => batch.delete(document.ref));
+      await batch.commit();
+    }
+    await writeAuditLog(db, {
+      action: "attendance.bulk_deleted",
+      actorUid: authResult.token.uid,
+      targetType: "attendance",
+      targetId: `${range.startDate}:${range.endDate}`,
+      details: { period: req.body.period, ...range, deletedCount: snapshot.size },
+    });
+    return res.json({ success: true, deletedCount: snapshot.size, ...range, period: req.body.period });
+  } catch (error) {
+    console.error("Attendance cleanup error:", error);
+    return res.status(500).json({ error: "Unable to delete attendance records." });
   }
 });
 
@@ -2186,7 +2283,7 @@ app.get("/attendance/stats/:studentId", requireStaffAuth, async (req, res) => {
   }
 });
 
-if (process.env.ATTENDANCE_AUTO_FINALIZE !== "false") {
+if (process.env.ATTENDANCE_AUTO_FINALIZE === "true" || (isProduction && process.env.ATTENDANCE_AUTO_FINALIZE !== "false")) {
   const absenceFinalizer = setInterval(async () => {
     const parts = getAttendanceDateParts();
     if (["Sat", "Sun"].includes(parts.weekday) || !isAttendanceCutoffReached(parts.time)) return;

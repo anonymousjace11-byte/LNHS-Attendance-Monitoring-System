@@ -38,6 +38,7 @@ const TABS = [
   { id: 'general', label: 'General' },
   { id: 'attendance', label: 'Attendance' },
   { id: 'sms', label: 'SMS' },
+  { id: 'cleanup', label: 'Data cleanup' },
   { id: 'security', label: 'Security' },
 ];
 
@@ -50,8 +51,16 @@ export default function Settings() {
   const [passwordSuccess, setPasswordSuccess] = useState('');
   const [passwordSaving, setPasswordSaving] = useState(false);
   const [cutoff, setCutoff] = useState('07:30');
-  const [qrValidity, setQrValidity] = useState('365');
-  const [allowRescan, setAllowRescan] = useState(true);
+  const [attendanceSettingsLoading, setAttendanceSettingsLoading] = useState(true);
+  const [attendanceSettingsLoadFailed, setAttendanceSettingsLoadFailed] = useState(false);
+  const [cleanupPeriod, setCleanupPeriod] = useState('day');
+  const [cleanupDate, setCleanupDate] = useState('');
+  const [cleanupPreview, setCleanupPreview] = useState(null);
+  const [cleanupLoading, setCleanupLoading] = useState(false);
+  const [cleanupDeleting, setCleanupDeleting] = useState(false);
+  const [cleanupConfirmation, setCleanupConfirmation] = useState('');
+  const [cleanupConfirmOpen, setCleanupConfirmOpen] = useState(false);
+  const [cleanupFeedback, setCleanupFeedback] = useState(null);
   const [gatewayConfigured, setGatewayConfigured] = useState(false);
   const [gatewayProvider, setGatewayProvider] = useState('semaphore');
   const [gatewayCredential, setGatewayCredential] = useState('SEMAPHORE_API_KEY');
@@ -88,7 +97,7 @@ export default function Settings() {
   const [schoolRegion, setSchoolRegion] = useState('Region IV-B MIMAROPA');
   const [schoolContact, setSchoolContact] = useState('+63917XXXXXXX');
 
-  const { students, saveAttendanceSettings, saveSmsTemplates, saveSmsRuntime, sendAutomaticSmsTest } = useData();
+  const { students, saveAttendanceSettings, previewAttendanceCleanup, deleteAttendanceCleanup, saveSmsTemplates, saveSmsRuntime, sendAutomaticSmsTest } = useData();
   const { changePassword } = useAuth();
   const { theme, setTheme } = useTheme();
   const runtimeSectionRef = useRef(null);
@@ -110,6 +119,21 @@ export default function Settings() {
     const timeout = window.setTimeout(() => setSaved(false), 3000);
     return () => window.clearTimeout(timeout);
   }, [saved]);
+
+  useEffect(() => {
+    let active = true;
+    staffApiGet('/admin/settings/attendance')
+      .then(({ cutoff: savedCutoff }) => {
+        if (active && /^([01]\d|2[0-3]):[0-5]\d$/.test(savedCutoff || '')) setCutoff(savedCutoff);
+      })
+      .catch(() => {
+        if (active) setAttendanceSettingsLoadFailed(true);
+      })
+      .finally(() => {
+        if (active) setAttendanceSettingsLoading(false);
+      });
+    return () => { active = false; };
+  }, []);
 
   useEffect(() => {
     let active = true;
@@ -271,6 +295,10 @@ export default function Settings() {
     setSaved(false);
     try {
       if (tab === 'attendance') {
+        if (attendanceSettingsLoading || attendanceSettingsLoadFailed) {
+          setSaveError('Saved attendance rules could not be loaded. Reload before saving to avoid overwriting them.');
+          return;
+        }
         await saveAttendanceSettings(cutoff);
         setSaved(true);
       } else {
@@ -306,6 +334,48 @@ export default function Settings() {
       setPasswordError('The current password is incorrect or the update was rejected.');
     } finally {
       setPasswordSaving(false);
+    }
+  };
+
+  const handlePreviewAttendanceCleanup = async () => {
+    if (!cleanupDate) {
+      setCleanupFeedback({ type: 'error', text: 'Choose a reference date first.' });
+      return;
+    }
+    setCleanupLoading(true);
+    setCleanupFeedback(null);
+    setCleanupPreview(null);
+    try {
+      const preview = await previewAttendanceCleanup({ period: cleanupPeriod, date: cleanupDate });
+      setCleanupPreview(preview);
+    } catch (error) {
+      setCleanupFeedback({ type: 'error', text: error?.message || 'Unable to preview attendance cleanup.' });
+    } finally {
+      setCleanupLoading(false);
+    }
+  };
+
+  const handleDeleteAttendanceCleanup = async () => {
+    if (!cleanupPreview || cleanupPreview.count < 1 || cleanupConfirmation !== 'DELETE' || cleanupDeleting) return;
+    setCleanupDeleting(true);
+    setCleanupFeedback(null);
+    try {
+      const result = await deleteAttendanceCleanup({
+        period: cleanupPeriod,
+        date: cleanupDate,
+        fingerprint: cleanupPreview.fingerprint,
+        confirmation: cleanupConfirmation,
+      });
+      setCleanupPreview(null);
+      setCleanupConfirmation('');
+      setCleanupConfirmOpen(false);
+      setCleanupFeedback({ type: 'success', text: `Deleted ${result.deletedCount} attendance record${result.deletedCount === 1 ? '' : 's'}. SMS logs and audit history were preserved.` });
+    } catch (error) {
+      setCleanupPreview(null);
+      setCleanupConfirmOpen(false);
+      setCleanupFeedback({ type: 'error', text: error?.message || 'Unable to delete attendance records. Preview the range again before retrying.' });
+    } finally {
+      setCleanupDeleting(false);
     }
   };
 
@@ -388,16 +458,10 @@ export default function Settings() {
             {tab === 'attendance' && (
               <div className="settings-section">
                 <h2 className="settings-section__title">Attendance Rules</h2>
-                <FormField label="Daily Cutoff Time - LATE after" id="cutoff" hint="Server time is authoritative. Students scanned at or before this time are Present; after, they are Late.">
-                  <input type="time" id="cutoff" className="field-input mono settings-time-input" value={cutoff} onChange={(event) => setCutoff(event.target.value)} />
+                {attendanceSettingsLoadFailed && <Alert type="error">Saved attendance rules could not be loaded. Reload before changing the cutoff.</Alert>}
+                <FormField label="AM-1 Late Cutoff" id="cutoff" hint="Scans at or before this time are Present; later AM-1 scans are Late. Other periods keep their existing rules. The server time zone is authoritative.">
+                  <input type="time" id="cutoff" className="field-input mono settings-time-input" value={cutoff} disabled={attendanceSettingsLoading || attendanceSettingsLoadFailed} onChange={(event) => setCutoff(event.target.value)} />
                 </FormField>
-                <FormField label="QR Credential Validity (days)" id="qr-validity">
-                  <input type="number" id="qr-validity" className="field-input mono settings-number-input" value={qrValidity} onChange={(event) => setQrValidity(event.target.value)} />
-                </FormField>
-                <label className="checkbox-row">
-                  <input type="checkbox" checked={allowRescan} onChange={(event) => setAllowRescan(event.target.checked)} />
-                  <span>Allow permitted rescan (updates rescan data, retries SMS)</span>
-                </label>
               </div>
             )}
 
@@ -546,6 +610,54 @@ export default function Settings() {
               </div>
             )}
 
+            {tab === 'cleanup' && (
+              <div className="settings-section">
+                <h2 className="settings-section__title">Attendance Data Cleanup</h2>
+                <Alert type="warn">Permanently deletes attendance records only. SMS logs, audit history, students, guardians, staff, and settings are preserved.</Alert>
+                <p className="settings-section__hint">Choose a calendar day, week, or month using a reference date. Weeks run Monday through Sunday. A preview is required before deletion.</p>
+                {cleanupFeedback && <Alert type={cleanupFeedback.type}>{cleanupFeedback.text}</Alert>}
+                <div className="settings-form-grid">
+                  <FormField label="Period" id="attendance-cleanup-period">
+                    <select
+                      id="attendance-cleanup-period"
+                      className="field-input"
+                      value={cleanupPeriod}
+                      disabled={cleanupLoading || cleanupDeleting}
+                      onChange={(event) => { setCleanupPeriod(event.target.value); setCleanupPreview(null); setCleanupFeedback(null); }}
+                    >
+                      <option value="day">Day</option>
+                      <option value="week">Week</option>
+                      <option value="month">Month</option>
+                    </select>
+                  </FormField>
+                  <FormField label="Reference date" id="attendance-cleanup-date">
+                    <input
+                      id="attendance-cleanup-date"
+                      type="date"
+                      className="field-input"
+                      value={cleanupDate}
+                      disabled={cleanupLoading || cleanupDeleting}
+                      onChange={(event) => { setCleanupDate(event.target.value); setCleanupPreview(null); setCleanupFeedback(null); }}
+                    />
+                  </FormField>
+                </div>
+                <Button variant="outline" onClick={handlePreviewAttendanceCleanup} loading={cleanupLoading} disabled={cleanupLoading || cleanupDeleting || !cleanupDate}>
+                  {cleanupLoading ? 'Checking records...' : 'Preview matching records'}
+                </Button>
+                {cleanupPreview && (
+                  <div className="settings-cleanup-preview" role="status">
+                    <strong>{cleanupPreview.count} attendance record{cleanupPreview.count === 1 ? '' : 's'} found</strong>
+                    <span>{cleanupPreview.startDate} through {cleanupPreview.endDate}</span>
+                    {cleanupPreview.count > 0 && (
+                      <Button variant="destructive" onClick={() => { setCleanupConfirmation(''); setCleanupConfirmOpen(true); }} disabled={cleanupDeleting}>
+                        Delete these records
+                      </Button>
+                    )}
+                  </div>
+                )}
+              </div>
+            )}
+
             {tab === 'security' && (
               <div className="settings-section">
                 <h2 className="settings-section__title">Rate Limiting</h2>
@@ -584,7 +696,7 @@ export default function Settings() {
             )}
 
             <div className="settings-footer">
-              <Button variant="primary" onClick={handleSave}><Save size={14} /> Save Settings</Button>
+              <Button variant="primary" onClick={handleSave} loading={tab === 'attendance' && attendanceSettingsLoading} disabled={tab === 'attendance' && (attendanceSettingsLoading || attendanceSettingsLoadFailed)}><Save size={14} /> Save Settings</Button>
             </div>
           </section>
         </div>
@@ -610,6 +722,35 @@ export default function Settings() {
             </Alert>
             <FormField label="Type CONFIRM to enable live mode" id="sms-live-confirm">
               <input id="sms-live-confirm" className="field-input" value={liveConfirmText} onChange={(event) => setLiveConfirmText(event.target.value)} autoComplete="off" />
+            </FormField>
+          </div>
+        </Modal>
+      )}
+      {cleanupConfirmOpen && cleanupPreview && (
+        <Modal
+          title="Delete Attendance Records?"
+          onClose={() => { if (!cleanupDeleting) { setCleanupConfirmOpen(false); setCleanupConfirmation(''); } }}
+          maxWidth="520px"
+          footer={(
+            <div className="flex justify-end gap-2">
+              <Button variant="secondary" onClick={() => { setCleanupConfirmOpen(false); setCleanupConfirmation(''); }} disabled={cleanupDeleting}>Cancel</Button>
+              <Button variant="destructive" onClick={handleDeleteAttendanceCleanup} loading={cleanupDeleting} disabled={cleanupDeleting || cleanupConfirmation !== 'DELETE' || cleanupPreview.count < 1}>
+                Delete {cleanupPreview.count} records
+              </Button>
+            </div>
+          )}
+        >
+          <div className="grid gap-3">
+            <Alert type="error">This permanently deletes {cleanupPreview.count} attendance record{cleanupPreview.count === 1 ? '' : 's'} for {cleanupPreview.startDate} through {cleanupPreview.endDate}. SMS logs and audit history will be retained.</Alert>
+            <FormField label="Type DELETE to confirm" id="attendance-cleanup-confirmation">
+              <input
+                id="attendance-cleanup-confirmation"
+                className="field-input mono"
+                autoComplete="off"
+                value={cleanupConfirmation}
+                disabled={cleanupDeleting}
+                onChange={(event) => setCleanupConfirmation(event.target.value)}
+              />
             </FormField>
           </div>
         </Modal>

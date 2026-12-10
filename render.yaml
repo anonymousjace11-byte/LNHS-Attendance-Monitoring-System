@@ -27,6 +27,8 @@ services:
         value: simulated
       - key: ATTENDANCE_TIME_ZONE
         value: Asia/Manila
+      - key: ATTENDANCE_AUTO_FINALIZE
+        value: "true"
       - key: CLOUDINARY_CLOUD_NAME
         sync: false
       - key: CLOUDINARY_API_KEY

@@ -17,9 +17,9 @@ import { useData } from '../context/DataContext';
 import EmptyState from '../components/EmptyState';
 import PageCover from '../components/PageCover';
 
-// Dashboard rate/trend use AM-1 statuses; hourly counts include timed scans plus a no-time bucket; recent records include auto-marked absences.
+// Dashboard rate excludes excused arrivals; charts include them as a separate status.
 const PERIODS = ['AM-1', 'AM-2', 'PM-1', 'PM-2'];
-const VALID_STATUSES = ['present', 'late', 'absent'];
+const VALID_STATUSES = ['present', 'late', 'absent', 'excused'];
 
 function getPeriodScan(record, period) {
   if (record.scans?.[period]) return record.scans[period];
@@ -94,7 +94,7 @@ function AttendanceLineChart({ data }) {
   const plotRight = 680;
   const plotTop = 16;
   const plotBottom = 194;
-  const maximum = Math.max(1, ...data.flatMap((point) => [point.present, point.late, point.absent]));
+  const maximum = Math.max(1, ...data.flatMap((point) => [point.present, point.late, point.absent, point.excused]));
   const scaleMaximum = Math.max(5, Math.ceil(maximum / 5) * 5);
   const xPosition = (index) => plotLeft + (index * (plotRight - plotLeft)) / Math.max(1, data.length - 1);
   const yPosition = (value) => plotBottom - (value / scaleMaximum) * (plotBottom - plotTop);
@@ -110,11 +110,13 @@ function AttendanceLineChart({ data }) {
       <polyline className="dashboard-chart__line dashboard-chart__line--present" points={pointsFor('present')} />
       <polyline className="dashboard-chart__line dashboard-chart__line--late" points={pointsFor('late')} />
       <polyline className="dashboard-chart__line dashboard-chart__line--absent" points={pointsFor('absent')} />
+      <polyline className="dashboard-chart__line dashboard-chart__line--excused" points={pointsFor('excused')} />
       {data.map((point, index) => (
         <g key={point.hour}>
           <circle className="dashboard-chart__point dashboard-chart__point--present" cx={xPosition(index)} cy={yPosition(point.present)} r="3.5" />
           <circle className="dashboard-chart__point dashboard-chart__point--late" cx={xPosition(index)} cy={yPosition(point.late)} r="3.5" />
           <circle className="dashboard-chart__point dashboard-chart__point--absent" cx={xPosition(index)} cy={yPosition(point.absent)} r="3.5" />
+          <circle className="dashboard-chart__point dashboard-chart__point--excused" cx={xPosition(index)} cy={yPosition(point.excused)} r="3.5" />
           <text className="dashboard-chart__axis-label" x={xPosition(index)} y="222" textAnchor="middle">{point.label}</text>
         </g>
       ))}
@@ -158,11 +160,13 @@ function WeeklyBarChart({ days }) {
         const presentHeight = (day.present / scaleMaximum) * plotHeight;
         const lateHeight = (day.late / scaleMaximum) * plotHeight;
         const absentHeight = (day.absent / scaleMaximum) * plotHeight;
+        const excusedHeight = (day.excused / scaleMaximum) * plotHeight;
         return (
           <g key={day.date}>
             <rect className="dashboard-week-chart__bar dashboard-week-chart__bar--present" x={x} y={plotBottom - presentHeight} width={barWidth} height={presentHeight} />
             <rect className="dashboard-week-chart__bar dashboard-week-chart__bar--late" x={x} y={plotBottom - presentHeight - lateHeight} width={barWidth} height={lateHeight} />
             <rect className="dashboard-week-chart__bar dashboard-week-chart__bar--absent" x={x} y={plotBottom - presentHeight - lateHeight - absentHeight} width={barWidth} height={absentHeight} />
+            <rect className="dashboard-week-chart__bar dashboard-week-chart__bar--excused" x={x} y={plotBottom - presentHeight - lateHeight - absentHeight - excusedHeight} width={barWidth} height={excusedHeight} />
             <text className="dashboard-chart__axis-label" x={x + barWidth / 2} y="184" textAnchor="middle">{day.day}</text>
             <text className="dashboard-week-chart__date" x={x + barWidth / 2} y="202" textAnchor="middle">{day.shortDate}</text>
           </g>
@@ -187,6 +191,7 @@ export default function Dashboard() {
     const present = arrivals.filter((status) => status === 'present').length;
     const late = arrivals.filter((status) => status === 'late').length;
     const absent = arrivals.filter((status) => status === 'absent').length;
+    const excused = arrivals.filter((status) => status === 'excused').length;
     const arrivalTotal = present + late + absent;
     const attendanceRate = arrivalTotal ? ((present + late) / arrivalTotal) * 100 : null;
 
@@ -206,6 +211,7 @@ export default function Dashboard() {
         status,
         time,
         timeMinutes: getTimeMinutes(time),
+        autoFinalizedAbsence: Boolean(record.absenceSmsProcessed && period === 'AM-1' && status === 'absent' && !time),
       }];
     }));
     const todayScans = scansFromRecords(todayAttendance);
@@ -225,9 +231,11 @@ export default function Dashboard() {
       present: 0,
       late: 0,
       absent: 0,
+      excused: 0,
     }));
-    const noTimeCounts = { present: 0, late: 0, absent: 0 };
+    const noTimeCounts = { present: 0, late: 0, absent: 0, excused: 0 };
     rangeScans.forEach((scan) => {
+      if (scan.autoFinalizedAbsence) return;
       if (!VALID_STATUSES.includes(scan.status)) return;
       if (scan.timeMinutes === null) {
         noTimeCounts[scan.status] += 1;
@@ -265,13 +273,13 @@ export default function Dashboard() {
         const status = getArrivalStatus(record);
         if (VALID_STATUSES.includes(status)) result[status] += 1;
         return result;
-      }, { present: 0, late: 0, absent: 0 });
+      }, { present: 0, late: 0, absent: 0, excused: 0 });
       return {
         date: dateKey,
         day: new Intl.DateTimeFormat('en-PH', { weekday: 'short', timeZone: 'Asia/Manila' }).format(date),
         shortDate: new Intl.DateTimeFormat('en-PH', { month: 'short', day: 'numeric', timeZone: 'Asia/Manila' }).format(date),
         ...counts,
-        total: counts.present + counts.late + counts.absent,
+        total: counts.present + counts.late + counts.absent + counts.excused,
       };
     });
 
@@ -315,12 +323,12 @@ export default function Dashboard() {
     ].sort((first, second) => second.sortValue - first.sortValue).slice(0, 5);
 
     return {
-      todayScans, present, late, absent, arrivalTotal, attendanceRate,
+      todayScans, present, late, absent, excused, arrivalTotal, attendanceRate,
       hourlyScans, averageArrival, peakHour, weeklyTrend, recentActivity, notifications,
     };
   }, [attendance, auditLogs, range, sections, smsLogs, students, today]);
 
-  const hourlyTotal = dashboardData.hourlyScans.reduce((total, point) => total + point.present + point.late + point.absent, 0);
+  const hourlyTotal = dashboardData.hourlyScans.reduce((total, point) => total + point.present + point.late + point.absent + point.excused, 0);
   const weeklyTotal = dashboardData.weeklyTrend.reduce((total, day) => total + day.total, 0);
   const peakWindow = dashboardData.peakHour.hour === null
     ? '—'
@@ -347,7 +355,7 @@ export default function Dashboard() {
           <PanelHeading
             icon={Activity}
             title="Attendance Overview"
-            subtitle="Timed scans by hour; records without a scan time are grouped separately"
+            subtitle="Scans by hour; auto-marked AM-1 absences are excluded from scan counts"
             action={(
               <label className="dashboard-range">
                 <Calendar size={13} aria-hidden="true" />
@@ -363,6 +371,7 @@ export default function Dashboard() {
             <span><i className="dashboard-legend__dot dashboard-legend__dot--present" />Present</span>
             <span><i className="dashboard-legend__dot dashboard-legend__dot--late" />Late</span>
             <span><i className="dashboard-legend__dot dashboard-legend__dot--absent" />Absent</span>
+            <span><i className="dashboard-legend__dot dashboard-legend__dot--excused" />Excused</span>
           </div>
           {loading && !hourlyTotal ? <EmptyState icon={Activity} title="Loading attendance data" /> : hourlyTotal ? <AttendanceLineChart data={dashboardData.hourlyScans} /> : <EmptyState icon={Activity} title="No attendance data for this range" />}
         </section>
@@ -387,7 +396,7 @@ export default function Dashboard() {
         </section>
 
         <section className="dashboard-panel dashboard-panel--rate">
-          <PanelHeading icon={Percent} title="Attendance Rate" subtitle="Based on recorded AM-1 arrival statuses" />
+          <PanelHeading icon={Percent} title="Attendance Rate" subtitle="Excused AM-1 records are excluded from the rate denominator" />
           <div className="dashboard-rate-layout">
             <div className="dashboard-rate-summary">
               <AttendanceDonut rate={dashboardData.attendanceRate} total={dashboardData.arrivalTotal} />
@@ -399,6 +408,7 @@ export default function Dashboard() {
                 <div><span><i className="dashboard-legend__dot dashboard-legend__dot--present" />Present</span><strong>{dashboardData.present}</strong></div>
                 <div><span><i className="dashboard-legend__dot dashboard-legend__dot--late" />Late</span><strong>{dashboardData.late}</strong></div>
                 <div><span><i className="dashboard-legend__dot dashboard-legend__dot--absent" />Absent</span><strong>{dashboardData.absent}</strong></div>
+                <div><span><i className="dashboard-legend__dot dashboard-legend__dot--excused" />Excused</span><strong>{dashboardData.excused}</strong></div>
               </div>
               <div className="dashboard-quick-stats">
                 <h3>Quick Stats</h3>
@@ -429,6 +439,7 @@ export default function Dashboard() {
             <span><i className="dashboard-legend__dot dashboard-legend__dot--present" />Present</span>
             <span><i className="dashboard-legend__dot dashboard-legend__dot--late" />Late</span>
             <span><i className="dashboard-legend__dot dashboard-legend__dot--absent" />Absent</span>
+            <span><i className="dashboard-legend__dot dashboard-legend__dot--excused" />Excused</span>
           </div>
           {loading && !weeklyTotal ? <EmptyState icon={BarChart3} title="Loading weekly attendance" /> : weeklyTotal ? <WeeklyBarChart days={dashboardData.weeklyTrend} /> : <EmptyState icon={BarChart3} title="No attendance data for the last 7 days" />}
         </section>
