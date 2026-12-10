@@ -1982,19 +1982,21 @@ html[data-theme='dark'] .rate-mini__track { background: var(--bg-sunken); border
 .students-table th:first-child,
 .students-table td:first-child { width: 11%; }
 .students-table th:nth-child(2),
-.students-table td:nth-child(2) { width: 15%; }
+.students-table td:nth-child(2) { width: 14%; }
 .students-table th:nth-child(3),
-.students-table td:nth-child(3) { width: 7%; }
+.students-table td:nth-child(3) { width: 12%; }
 .students-table th:nth-child(4),
-.students-table td:nth-child(4) { width: 12%; }
+.students-table td:nth-child(4) { width: 9%; }
 .students-table th:nth-child(5),
-.students-table td:nth-child(5) { width: 7%; }
+.students-table td:nth-child(5) { width: 8%; }
 .students-table th:nth-child(6),
-.students-table td:nth-child(6) { width: 9%; }
+.students-table td:nth-child(6) { width: 7%; }
 .students-table th:nth-child(7),
 .students-table td:nth-child(7) { width: 8%; }
+.students-table th:nth-child(8),
+.students-table td:nth-child(8) { width: 6%; }
 .students-table th:last-child,
-.students-table td:last-child { width: 31%; }
+.students-table td:last-child { width: 25%; }
 .students-table td.right,
 .students-table th.right { text-align: right; }
 .students-table__meta { display: none; }
