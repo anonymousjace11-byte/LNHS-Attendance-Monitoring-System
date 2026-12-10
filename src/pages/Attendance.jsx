@@ -351,10 +351,7 @@ export default function Attendance() {
               {optionsOpen && (
                 <div className="attendance-options__menu" role="menu">
                   <button type="button" role="menuitem" onClick={() => { setOptionsOpen(false); setCleanupScope('period'); setCleanupFeedback(null); setCleanupPreview(null); setCleanupOpen(true); }}>
-                    <Trash2 size={14} /> Delete by date range
-                  </button>
-                  <button type="button" role="menuitem" onClick={() => { setOptionsOpen(false); setCleanupScope('all'); setCleanupFeedback(null); setCleanupPreview(null); setCleanupOpen(true); }}>
-                    <Trash2 size={14} /> Delete all attendance records
+                    <Trash2 size={14} /> Delete attendance data
                   </button>
                 </div>
               )}
@@ -443,6 +440,18 @@ export default function Attendance() {
                 : 'Delete attendance records for a selected day, week, or month. SMS logs and audit history stay intact.'}
             </p>
             {cleanupFeedback && <Alert type={cleanupFeedback.type}>{cleanupFeedback.text}</Alert>}
+            <FormField label="Delete scope" id="attendance-cleanup-scope">
+              <select
+                id="attendance-cleanup-scope"
+                className="field-input"
+                value={cleanupScope}
+                disabled={cleanupLoading || cleanupDeleting}
+                onChange={(event) => { setCleanupScope(event.target.value); setCleanupPreview(null); setCleanupFeedback(null); }}
+              >
+                <option value="period">Selected day, week, or month</option>
+                <option value="all">All attendance records</option>
+              </select>
+            </FormField>
             {cleanupScope === 'period' && (
               <div className="settings-form-grid">
                 <FormField label="Period" id="attendance-cleanup-period">
