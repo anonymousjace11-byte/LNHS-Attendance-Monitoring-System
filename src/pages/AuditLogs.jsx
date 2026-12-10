@@ -17,6 +17,7 @@ const ACTION_LABELS = {
   'sms.retry': 'SMS retried',
   'attendance.absences_finalized': 'Daily absences finalized',
   'settings.attendance_cutoff_updated': 'Attendance cutoff updated',
+  'settings.attendance_schedule_updated': 'Attendance schedule updated',
 };
 
 function readDetails(value) {
@@ -77,6 +78,7 @@ function readableDetails(log, students, sections) {
   if (log.action === 'qr.revoked') return `QR credential ${log.targetId || ''} revoked`.trim();
   if (log.action === 'sms.retry') return `SMS retry completed with status ${details.status || 'unknown'}`;
   if (log.action === 'settings.attendance_cutoff_updated') return `Attendance cutoff changed to ${details.cutoff || 'a new value'}`;
+  if (log.action === 'settings.attendance_schedule_updated') return `AM-1 cutoff ${details.cutoff}; PM-2 dismissal ${details.dismissalTime}`;
   if (log.action === 'attendance.absences_finalized') {
     const created = Number(details.created || 0);
     const skipped = Number(details.skipped || 0);

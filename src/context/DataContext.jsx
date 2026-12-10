@@ -723,7 +723,7 @@ export function DataProvider({ children }) {
     setData((current) => ({ ...current, smsLogs: [retryLog, ...current.smsLogs] }));
     return result;
   };
-  const saveAttendanceSettings = (cutoff) => adminRequest('/admin/settings/attendance', 'POST', { cutoff });
+  const saveAttendanceSettings = (settings) => adminRequest('/admin/settings/attendance', 'POST', settings);
   const previewAttendanceCleanup = ({ scope, period, date }) => adminRequest('/admin/attendance/cleanup-preview', 'POST', { scope, period, date });
   const deleteAttendanceCleanup = ({ scope, period, date, fingerprint, confirmation }) => adminRequest('/admin/attendance/cleanup', 'POST', { scope, period, date, fingerprint, confirmation });
   const saveSmsTemplates = async ({ present, late, absent, excused }) => adminRequest('/admin/settings/sms-templates', 'POST', { present, late, absent, excused });

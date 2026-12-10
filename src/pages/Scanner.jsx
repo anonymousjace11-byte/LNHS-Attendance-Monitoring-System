@@ -69,6 +69,7 @@ function getStatusLabel(status) {
 }
 
 const PERIODS = ['AM-1', 'AM-2', 'PM-1', 'PM-2'];
+const DEFAULT_DISMISSAL_TIME = '15:00';
 const SCAN_IDLE_TIMEOUT_MS = 250;
 const SCANNER_INPUT_FEEDBACK_MS = 2000;
 const MANILA_DATE_FORMATTER = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Manila' });
@@ -76,21 +77,41 @@ const PERIOD_WINDOWS = {
   'AM-1': '7:00 – 7:30 AM',
   'AM-2': '11:00 – 11:30 AM',
   'PM-1': '1:00 – 1:30 PM',
-  'PM-2': '4:00 – 4:30 PM',
 };
-const PERIOD_RANGES = [
-  { period: 'AM-1', start: '07:00', end: '07:30' },
-  { period: 'AM-2', start: '11:00', end: '11:30' },
-  { period: 'PM-1', start: '13:00', end: '13:30' },
-  { period: 'PM-2', start: '16:00', end: '16:30' },
-];
+const isValidDismissalTime = (value) => /^([01]\d|2[0-3]):[0-5]\d$/.test(value || '') && value >= '13:31' && value <= '23:29';
 
-function getCurrentPeriod(date = new Date()) {
+function addMinutesToClock(value, minutes) {
+  const [hour, minute] = value.split(':').map(Number);
+  const totalMinutes = hour * 60 + minute + minutes;
+  return `${String(Math.floor(totalMinutes / 60)).padStart(2, '0')}:${String(totalMinutes % 60).padStart(2, '0')}`;
+}
+
+function getPeriodRanges(dismissalTime = DEFAULT_DISMISSAL_TIME) {
+  return [
+    { period: 'AM-1', start: '07:00', end: '07:30' },
+    { period: 'AM-2', start: '11:00', end: '11:30' },
+    { period: 'PM-1', start: '13:00', end: '13:30' },
+    { period: 'PM-2', start: dismissalTime, end: addMinutesToClock(dismissalTime, 30) },
+  ];
+}
+
+function formatDismissalWindow(dismissalTime) {
+  const endTime = addMinutesToClock(dismissalTime, 30);
+  const formatClock = (value) => {
+    const [hour, minute] = value.split(':').map(Number);
+    return `${hour % 12 || 12}:${String(minute).padStart(2, '0')}`;
+  };
+  const endHour = Number(endTime.slice(0, 2));
+  return `${formatClock(dismissalTime)} – ${formatClock(endTime)} ${endHour >= 12 ? 'PM' : 'AM'}`;
+}
+
+function getCurrentPeriod(date = new Date(), dismissalTime = DEFAULT_DISMISSAL_TIME) {
   const clock = date.toLocaleTimeString('en-PH', {
     hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'Asia/Manila',
   });
-  for (let index = PERIOD_RANGES.length - 1; index >= 0; index -= 1) {
-    if (clock >= PERIOD_RANGES[index].start) return PERIOD_RANGES[index].period;
+  const ranges = getPeriodRanges(dismissalTime);
+  for (let index = ranges.length - 1; index >= 0; index -= 1) {
+    if (clock >= ranges[index].start) return ranges[index].period;
   }
   return 'AM-1';
 }
@@ -112,6 +133,7 @@ function getManilaDateKey(value) {
 export default function Scanner() {
   const [input, setInput] = useState('');
   const [period, setPeriod] = useState(getCurrentPeriod);
+  const [dismissalTime, setDismissalTime] = useState(DEFAULT_DISMISSAL_TIME);
   const [automaticPeriod, setAutomaticPeriod] = useState(true);
   const [scanState, setScanState] = useState('ready');
   const [manualTrack, setManualTrack] = useState('');
@@ -199,17 +221,21 @@ export default function Scanner() {
     const updateClock = () => {
       const now = new Date();
       setTime(formatTime(now));
-      if (automaticPeriod) setPeriod(getCurrentPeriod(now));
+      if (automaticPeriod) setPeriod(getCurrentPeriod(now, dismissalTime));
     };
     updateClock();
     const timer = setInterval(updateClock, 1000);
     return () => clearInterval(timer);
-  }, [automaticPeriod]);
+  }, [automaticPeriod, dismissalTime]);
 
   useEffect(() => {
     let active = true;
     staffApiGet('/staff/system-status')
-      .then((status) => { if (active) setGatewayConfigured(Boolean(status.smsGatewayConfigured)); })
+      .then((status) => {
+        if (!active) return;
+        setGatewayConfigured(Boolean(status.smsGatewayConfigured));
+        if (isValidDismissalTime(status.dismissalTime)) setDismissalTime(status.dismissalTime);
+      })
       .catch(() => { if (active) setGatewayConfigured(null); });
     return () => { active = false; };
   }, []);
@@ -481,9 +507,11 @@ export default function Scanner() {
   const manilaTime = new Date().toLocaleTimeString('en-PH', {
     hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'Asia/Manila',
   });
-  const activePeriod = PERIOD_RANGES.find(({ start, end }) => manilaTime >= start && manilaTime <= end)?.period;
+  const periodRanges = getPeriodRanges(dismissalTime);
+  const periodWindows = { ...PERIOD_WINDOWS, 'PM-2': formatDismissalWindow(dismissalTime) };
+  const activePeriod = periodRanges.find(({ start, end }) => manilaTime >= start && manilaTime <= end)?.period;
   const getPeriodState = (item) => {
-    const range = PERIOD_RANGES.find((entry) => entry.period === item);
+    const range = periodRanges.find((entry) => entry.period === item);
     if (students.length > 0 && periodScanCounts[item] >= students.length) return 'Completed';
     if (activePeriod === item) return 'Active';
     if (range && manilaTime > range.end) return 'Completed';
@@ -704,7 +732,7 @@ export default function Scanner() {
                 </label>
               </div>
               <select id="scan-period" className="field-input scanner-period-select" value={period} disabled={automaticPeriod} onChange={(event) => setPeriod(event.target.value)}>
-                {PERIODS.map((item) => <option key={item} value={item}>{item} · {PERIOD_WINDOWS[item]}</option>)}
+                {PERIODS.map((item) => <option key={item} value={item}>{item} · {periodWindows[item]}</option>)}
               </select>
               <div className="scanner-period-status" aria-label="Period status">
                 {PERIODS.map((item) => <span key={item} className={`scanner-period-status__item is-${getPeriodState(item).toLowerCase()}`}><strong>{item}</strong>{getPeriodState(item)}</span>)}

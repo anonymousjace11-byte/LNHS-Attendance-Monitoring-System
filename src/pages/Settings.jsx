@@ -33,6 +33,8 @@ const LEGACY_SMS_TEMPLATES = {
   excused: []
 };
 const DEFAULT_SMS_RUNTIME = { mode: 'inherit', disabled: false, dailyCapPerStudent: 4 };
+const DEFAULT_DISMISSAL_TIME = '15:00';
+const isValidDismissalTime = (value) => /^([01]\d|2[0-3]):[0-5]\d$/.test(value || '') && value >= '13:31' && value <= '23:29';
 
 const TABS = [
   { id: 'general', label: 'General' },
@@ -50,6 +52,7 @@ export default function Settings() {
   const [passwordSuccess, setPasswordSuccess] = useState('');
   const [passwordSaving, setPasswordSaving] = useState(false);
   const [cutoff, setCutoff] = useState('07:30');
+  const [dismissalTime, setDismissalTime] = useState(DEFAULT_DISMISSAL_TIME);
   const [attendanceSettingsLoading, setAttendanceSettingsLoading] = useState(true);
   const [attendanceSettingsLoadFailed, setAttendanceSettingsLoadFailed] = useState(false);
   const [gatewayConfigured, setGatewayConfigured] = useState(false);
@@ -114,8 +117,9 @@ export default function Settings() {
   useEffect(() => {
     let active = true;
     staffApiGet('/admin/settings/attendance')
-      .then(({ cutoff: savedCutoff }) => {
+      .then(({ cutoff: savedCutoff, dismissalTime: savedDismissalTime }) => {
         if (active && /^([01]\d|2[0-3]):[0-5]\d$/.test(savedCutoff || '')) setCutoff(savedCutoff);
+        if (active && isValidDismissalTime(savedDismissalTime)) setDismissalTime(savedDismissalTime);
       })
       .catch(() => {
         if (active) setAttendanceSettingsLoadFailed(true);
@@ -290,7 +294,7 @@ export default function Settings() {
           setSaveError('Saved attendance rules could not be loaded. Reload before saving to avoid overwriting them.');
           return;
         }
-        await saveAttendanceSettings(cutoff);
+        await saveAttendanceSettings({ cutoff, dismissalTime });
         setSaved(true);
       } else {
         setSaveError('These settings are local to this page and are not persisted by the server yet.');
@@ -410,6 +414,9 @@ export default function Settings() {
                 {attendanceSettingsLoadFailed && <Alert type="error">Saved attendance rules could not be loaded. Reload before changing the cutoff.</Alert>}
                 <FormField label="AM-1 Late Cutoff" id="cutoff" hint="Scans at or before this time are Present; later AM-1 scans are Late. Other periods keep their existing rules. The server time zone is authoritative.">
                   <input type="time" id="cutoff" className="field-input mono settings-time-input" value={cutoff} disabled={attendanceSettingsLoading || attendanceSettingsLoadFailed} onChange={(event) => setCutoff(event.target.value)} />
+                </FormField>
+                <FormField label="PM-2 Dismissal Time" id="dismissal-time" hint="Defaults to 3:00 PM. Opens the final out-scan window for 30 minutes. Attendance records keep the actual server scan time.">
+                  <input type="time" id="dismissal-time" className="field-input mono settings-time-input" value={dismissalTime} min="13:31" max="23:29" disabled={attendanceSettingsLoading || attendanceSettingsLoadFailed} onChange={(event) => setDismissalTime(event.target.value)} />
                 </FormField>
               </div>
             )}

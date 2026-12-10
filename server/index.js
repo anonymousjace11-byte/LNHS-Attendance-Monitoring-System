@@ -279,6 +279,22 @@ async function getAttendanceCutoff(db) {
     return process.env.ATTENDANCE_CUTOFF || "07:30";
   }
 }
+const DEFAULT_ATTENDANCE_DISMISSAL_TIME = "15:00";
+function isValidAttendanceDismissalTime(value) {
+  return typeof value === "string"
+    && /^([01]\d|2[0-3]):[0-5]\d$/.test(value)
+    && value >= "13:31"
+    && value <= "23:29";
+}
+async function getAttendanceDismissalTime(db) {
+  try {
+    const snapshot = await db.collection("settings").doc("attendance").get();
+    const configuredTime = snapshot.exists ? String(snapshot.data()?.dismissalTime || "") : "";
+    return isValidAttendanceDismissalTime(configuredTime) ? configuredTime : DEFAULT_ATTENDANCE_DISMISSAL_TIME;
+  } catch {
+    return DEFAULT_ATTENDANCE_DISMISSAL_TIME;
+  }
+}
 function renderSmsTemplate(template, data = {}) {
   return String(template || "")
     .replaceAll("{student_name}", data.studentName || "")
@@ -502,8 +518,9 @@ async function writeAuditLog(db, { action, actorUid = "system", targetType = "",
   }
 }
 
-app.get("/staff/system-status", requireStaffAuth, (req, res) => {
-  return res.json({ success: true, smsGatewayConfigured, smsProvider });
+app.get("/staff/system-status", requireStaffAuth, async (req, res) => {
+  const dismissalTime = await getAttendanceDismissalTime(getFirestore(req.adminSdk));
+  return res.json({ success: true, smsGatewayConfigured, smsProvider, dismissalTime });
 });
 
 app.get("/admin/health", async (req, res) => {
@@ -2046,12 +2063,16 @@ app.get("/admin/settings/attendance", async (req, res) => {
   if (authResult.error) return res.status(getFirebaseErrorStatus(authResult.error)).json({ error: authResult.error });
   try {
     const snapshot = await getFirestore(authResult.adminSdk).collection("settings").doc("attendance").get();
-    const storedCutoff = snapshot.exists ? String(snapshot.data()?.cutoff || "") : "";
+    const attendanceSettings = snapshot.exists ? snapshot.data() || {} : {};
+    const storedCutoff = String(attendanceSettings.cutoff || "");
     const environmentCutoff = process.env.ATTENDANCE_CUTOFF || "07:30";
     const cutoff = /^([01]\d|2[0-3]):[0-5]\d$/.test(storedCutoff)
       ? storedCutoff
       : /^([01]\d|2[0-3]):[0-5]\d$/.test(environmentCutoff) ? environmentCutoff : "07:30";
-    return res.json({ success: true, cutoff });
+    const dismissalTime = isValidAttendanceDismissalTime(attendanceSettings.dismissalTime)
+      ? attendanceSettings.dismissalTime
+      : DEFAULT_ATTENDANCE_DISMISSAL_TIME;
+    return res.json({ success: true, cutoff, dismissalTime });
   } catch (error) {
     console.error("Attendance settings read error:", error);
     return res.status(500).json({ error: "Failed to load attendance settings." });
@@ -2065,9 +2086,15 @@ app.post("/admin/settings/attendance", async (req, res) => {
   if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(cutoff)) return res.status(400).json({ error: "Cutoff must use HH:MM format." });
   try {
     const db = getFirestore(authResult.adminSdk);
-    await db.collection("settings").doc("attendance").set({ cutoff, updatedAt: new Date(), updatedBy: authResult.token.uid }, { merge: true });
-    await writeAuditLog(db, { action: "settings.attendance_cutoff_updated", actorUid: authResult.token.uid, targetType: "settings", targetId: "attendance", details: { cutoff } });
-    return res.json({ success: true, cutoff });
+    const dismissalTime = req.body?.dismissalTime === undefined
+      ? await getAttendanceDismissalTime(db)
+      : String(req.body.dismissalTime || "");
+    if (!isValidAttendanceDismissalTime(dismissalTime)) {
+      return res.status(400).json({ error: "Dismissal time must be between 13:31 and 23:29 in HH:MM format." });
+    }
+    await db.collection("settings").doc("attendance").set({ cutoff, dismissalTime, updatedAt: new Date(), updatedBy: authResult.token.uid }, { merge: true });
+    await writeAuditLog(db, { action: "settings.attendance_schedule_updated", actorUid: authResult.token.uid, targetType: "settings", targetId: "attendance", details: { cutoff, dismissalTime } });
+    return res.json({ success: true, cutoff, dismissalTime });
   } catch (error) {
     console.error("Attendance settings write error:", error);
     return res.status(500).json({ error: "Failed to save attendance settings." });
