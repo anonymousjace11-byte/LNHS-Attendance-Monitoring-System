@@ -724,8 +724,8 @@ export function DataProvider({ children }) {
     return result;
   };
   const saveAttendanceSettings = (cutoff) => adminRequest('/admin/settings/attendance', 'POST', { cutoff });
-  const previewAttendanceCleanup = ({ period, date }) => adminRequest('/admin/attendance/cleanup-preview', 'POST', { period, date });
-  const deleteAttendanceCleanup = ({ period, date, fingerprint, confirmation }) => adminRequest('/admin/attendance/cleanup', 'POST', { period, date, fingerprint, confirmation });
+  const previewAttendanceCleanup = ({ scope, period, date }) => adminRequest('/admin/attendance/cleanup-preview', 'POST', { scope, period, date });
+  const deleteAttendanceCleanup = ({ scope, period, date, fingerprint, confirmation }) => adminRequest('/admin/attendance/cleanup', 'POST', { scope, period, date, fingerprint, confirmation });
   const saveSmsTemplates = async ({ present, late, absent, excused }) => adminRequest('/admin/settings/sms-templates', 'POST', { present, late, absent, excused });
   const saveSmsRuntime = async ({ mode, disabled, dailyCapPerStudent }) => adminRequest('/admin/settings/sms-runtime', 'POST', { mode, disabled, dailyCapPerStudent });
   const sendAutomaticSmsTest = (studentId) => adminRequest('/admin/sms/test-auto', 'POST', { studentId, confirmation: 'SEND_TEST_SMS' });

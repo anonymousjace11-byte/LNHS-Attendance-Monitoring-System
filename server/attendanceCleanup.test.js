@@ -1,6 +1,10 @@
 const assert = require("node:assert/strict");
 const test = require("node:test");
-const { fingerprintAttendanceIds, getAttendanceCleanupRange } = require("./attendanceCleanup");
+const {
+  fingerprintAttendanceIds,
+  getAttendanceCleanupRange,
+  getAttendanceCleanupSelection,
+} = require("./attendanceCleanup");
 
 test("day cleanup covers exactly the selected calendar date", () => {
   assert.deepEqual(getAttendanceCleanupRange("day", "2026-12-10"), {
@@ -39,4 +43,14 @@ test("cleanup range rejects invalid dates and units", () => {
 
 test("attendance fingerprint is stable regardless of input order", () => {
   assert.equal(fingerprintAttendanceIds(["b", "a"]), fingerprintAttendanceIds(["a", "b"]));
+});
+
+test("all-data cleanup selection covers the attendance collection without a date range", () => {
+  assert.deepEqual(getAttendanceCleanupSelection("all", "day", ""), {
+    scope: "all",
+    period: "all",
+    startDate: null,
+    endDate: null,
+  });
+  assert.throws(() => getAttendanceCleanupSelection("everything", "day", "2026-12-10"));
 });

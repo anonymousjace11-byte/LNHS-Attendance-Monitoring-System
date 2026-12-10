@@ -37,8 +37,16 @@ function getAttendanceCleanupRange(period, dateValue) {
   };
 }
 
+function getAttendanceCleanupSelection(scope, period, dateValue) {
+  if (scope === "all") {
+    return { scope, period: "all", startDate: null, endDate: null };
+  }
+  if (scope !== "period") throw new Error("Scope must be period or all.");
+  return { scope, period, ...getAttendanceCleanupRange(period, dateValue) };
+}
+
 function fingerprintAttendanceIds(ids) {
   return createHash("sha256").update([...ids].sort().join("\n")).digest("hex");
 }
 
-module.exports = { fingerprintAttendanceIds, getAttendanceCleanupRange };
+module.exports = { fingerprintAttendanceIds, getAttendanceCleanupRange, getAttendanceCleanupSelection };

@@ -114,6 +114,7 @@ export default function Attendance() {
   const [currentPage, setCurrentPage] = useState(1);
   const [optionsOpen, setOptionsOpen] = useState(false);
   const [cleanupOpen, setCleanupOpen] = useState(false);
+  const [cleanupScope, setCleanupScope] = useState('period');
   const [cleanupPeriod, setCleanupPeriod] = useState('day');
   const [cleanupDate, setCleanupDate] = useState(() => getAttendanceDateKey(new Date()));
   const [cleanupPreview, setCleanupPreview] = useState(null);
@@ -297,12 +298,12 @@ export default function Attendance() {
   }, [cleanupDeleting]);
 
   const handlePreviewCleanup = async () => {
-    if (!cleanupDate || cleanupLoading || cleanupDeleting) return;
+    if ((cleanupScope === 'period' && !cleanupDate) || cleanupLoading || cleanupDeleting) return;
     setCleanupLoading(true);
     setCleanupFeedback(null);
     setCleanupPreview(null);
     try {
-      const preview = await previewAttendanceCleanup({ period: cleanupPeriod, date: cleanupDate });
+      const preview = await previewAttendanceCleanup({ scope: cleanupScope, period: cleanupPeriod, date: cleanupDate });
       setCleanupPreview(preview);
     } catch (error) {
       setCleanupFeedback({ type: 'error', text: error?.message || 'Unable to preview attendance records.' });
@@ -317,6 +318,7 @@ export default function Attendance() {
     setCleanupFeedback(null);
     try {
       const result = await deleteAttendanceCleanup({
+        scope: cleanupScope,
         period: cleanupPeriod,
         date: cleanupDate,
         fingerprint: cleanupPreview.fingerprint,
@@ -324,7 +326,7 @@ export default function Attendance() {
       });
       setCleanupOpen(false);
       setCleanupPreview(null);
-      setCleanupFeedback({ type: 'success', text: `Deleted ${result.deletedCount} attendance record${result.deletedCount === 1 ? '' : 's'}. SMS logs and audit history were retained.` });
+      setCleanupFeedback({ type: 'success', text: `Deleted ${result.deletedCount} attendance record${result.deletedCount === 1 ? '' : 's'}${cleanupScope === 'all' ? ' across all dates' : ''}. SMS logs and audit history were retained.` });
     } catch (error) {
       setCleanupPreview(null);
       setCleanupFeedback({ type: 'error', text: error?.message || 'Attendance data changed. Preview the range again before retrying.' });
@@ -348,8 +350,11 @@ export default function Attendance() {
               </Button>
               {optionsOpen && (
                 <div className="attendance-options__menu" role="menu">
-                  <button type="button" role="menuitem" onClick={() => { setOptionsOpen(false); setCleanupFeedback(null); setCleanupPreview(null); setCleanupOpen(true); }}>
-                    <Trash2 size={14} /> Delete attendance data
+                  <button type="button" role="menuitem" onClick={() => { setOptionsOpen(false); setCleanupScope('period'); setCleanupFeedback(null); setCleanupPreview(null); setCleanupOpen(true); }}>
+                    <Trash2 size={14} /> Delete by date range
+                  </button>
+                  <button type="button" role="menuitem" onClick={() => { setOptionsOpen(false); setCleanupScope('all'); setCleanupFeedback(null); setCleanupPreview(null); setCleanupOpen(true); }}>
+                    <Trash2 size={14} /> Delete all attendance records
                   </button>
                 </div>
               )}
@@ -430,45 +435,51 @@ export default function Attendance() {
       </div>
 
       {cleanupOpen && (
-        <Modal title="Delete attendance data" onClose={closeCleanup} maxWidth="520px">
+        <Modal title={cleanupScope === 'all' ? 'Delete all attendance records' : 'Delete attendance by date'} onClose={closeCleanup} maxWidth="520px">
           <div className="attendance-cleanup-form">
-            <p className="settings-section__hint">Delete attendance records for a selected day, week, or month. SMS logs and audit history stay intact.</p>
+            <p className="settings-section__hint">
+              {cleanupScope === 'all'
+                ? 'This removes every attendance record across all dates. Student, guardian, staff, SMS log, audit, and settings data are preserved.'
+                : 'Delete attendance records for a selected day, week, or month. SMS logs and audit history stay intact.'}
+            </p>
             {cleanupFeedback && <Alert type={cleanupFeedback.type}>{cleanupFeedback.text}</Alert>}
-            <div className="settings-form-grid">
-              <FormField label="Period" id="attendance-cleanup-period">
-                <select
-                  id="attendance-cleanup-period"
-                  className="field-input"
-                  value={cleanupPeriod}
-                  disabled={cleanupLoading || cleanupDeleting}
-                  onChange={(event) => { setCleanupPeriod(event.target.value); setCleanupPreview(null); setCleanupFeedback(null); }}
-                >
-                  <option value="day">Day</option>
-                  <option value="week">Week</option>
-                  <option value="month">Month</option>
-                </select>
-              </FormField>
-              <FormField label="Reference date" id="attendance-cleanup-date">
-                <input
-                  id="attendance-cleanup-date"
-                  type="date"
-                  className="field-input"
-                  value={cleanupDate}
-                  disabled={cleanupLoading || cleanupDeleting}
-                  onChange={(event) => { setCleanupDate(event.target.value); setCleanupPreview(null); setCleanupFeedback(null); }}
-                />
-              </FormField>
-            </div>
-            <Button variant="outline" onClick={handlePreviewCleanup} loading={cleanupLoading} disabled={cleanupLoading || cleanupDeleting || !cleanupDate}>
-              {cleanupLoading ? 'Checking records...' : 'Preview records'}
+            {cleanupScope === 'period' && (
+              <div className="settings-form-grid">
+                <FormField label="Period" id="attendance-cleanup-period">
+                  <select
+                    id="attendance-cleanup-period"
+                    className="field-input"
+                    value={cleanupPeriod}
+                    disabled={cleanupLoading || cleanupDeleting}
+                    onChange={(event) => { setCleanupPeriod(event.target.value); setCleanupPreview(null); setCleanupFeedback(null); }}
+                  >
+                    <option value="day">Day</option>
+                    <option value="week">Week</option>
+                    <option value="month">Month</option>
+                  </select>
+                </FormField>
+                <FormField label="Reference date" id="attendance-cleanup-date">
+                  <input
+                    id="attendance-cleanup-date"
+                    type="date"
+                    className="field-input"
+                    value={cleanupDate}
+                    disabled={cleanupLoading || cleanupDeleting}
+                    onChange={(event) => { setCleanupDate(event.target.value); setCleanupPreview(null); setCleanupFeedback(null); }}
+                  />
+                </FormField>
+              </div>
+            )}
+            <Button variant="outline" onClick={handlePreviewCleanup} loading={cleanupLoading} disabled={cleanupLoading || cleanupDeleting || (cleanupScope === 'period' && !cleanupDate)}>
+              {cleanupLoading ? 'Checking records...' : cleanupScope === 'all' ? 'Preview all records' : 'Preview records'}
             </Button>
             {cleanupPreview && (
               <div className="settings-cleanup-preview" role="status">
                 <strong>{cleanupPreview.count} attendance record{cleanupPreview.count === 1 ? '' : 's'} found</strong>
-                <span>{cleanupPreview.startDate} through {cleanupPreview.endDate}</span>
+                <span>{cleanupScope === 'all' ? 'All dates' : `${cleanupPreview.startDate} through ${cleanupPreview.endDate}`}</span>
                 {cleanupPreview.count > 0 && (
                   <Button variant="destructive" onClick={handleDeleteCleanup} loading={cleanupDeleting} disabled={cleanupDeleting}>
-                    Delete {cleanupPreview.count} records
+                    {cleanupScope === 'all' ? `Delete all ${cleanupPreview.count} records` : `Delete ${cleanupPreview.count} records`}
                   </Button>
                 )}
               </div>

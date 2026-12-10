@@ -19,7 +19,7 @@ const {
   getSmsTemplateKey,
   shouldNotifyManualAttendance,
 } = require("./smsNotifications");
-const { fingerprintAttendanceIds, getAttendanceCleanupRange } = require("./attendanceCleanup");
+const { fingerprintAttendanceIds, getAttendanceCleanupSelection } = require("./attendanceCleanup");
 
 const app = express();
 const isProduction = process.env.NODE_ENV === "production" || Boolean(process.env.K_SERVICE);
@@ -2078,23 +2078,23 @@ app.post("/admin/attendance/cleanup-preview", async (req, res) => {
   const authResult = await verifyAdminRequest(req);
   if (authResult.error) return res.status(getFirebaseErrorStatus(authResult.error)).json({ error: authResult.error });
 
-  let range;
+  let selection;
   try {
-    range = getAttendanceCleanupRange(req.body?.period, req.body?.date);
+    selection = getAttendanceCleanupSelection(req.body?.scope || "period", req.body?.period, req.body?.date);
   } catch (error) {
     return res.status(400).json({ error: error.message });
   }
 
   try {
-    const snapshot = await getFirestore(authResult.adminSdk).collection("attendance")
-      .where("date", ">=", range.startDate)
-      .where("date", "<=", range.endDate)
-      .get();
+    const collection = getFirestore(authResult.adminSdk).collection("attendance");
+    const query = selection.scope === "all"
+      ? collection
+      : collection.where("date", ">=", selection.startDate).where("date", "<=", selection.endDate);
+    const snapshot = await query.get();
     const recordIds = snapshot.docs.map((document) => document.id);
     return res.json({
       success: true,
-      ...range,
-      period: req.body.period,
+      ...selection,
       count: recordIds.length,
       fingerprint: fingerprintAttendanceIds(recordIds),
     });
@@ -2114,9 +2114,9 @@ app.post("/admin/attendance/cleanup", async (req, res) => {
     return res.status(400).json({ error: "A valid cleanup preview is required." });
   }
 
-  let range;
+  let selection;
   try {
-    range = getAttendanceCleanupRange(req.body?.period, req.body?.date);
+    selection = getAttendanceCleanupSelection(req.body?.scope || "period", req.body?.period, req.body?.date);
   } catch (error) {
     return res.status(400).json({ error: error.message });
   }
@@ -2124,10 +2124,10 @@ app.post("/admin/attendance/cleanup", async (req, res) => {
   try {
     const db = getFirestore(authResult.adminSdk);
     const collection = db.collection("attendance");
-    const snapshot = await collection
-      .where("date", ">=", range.startDate)
-      .where("date", "<=", range.endDate)
-      .get();
+    const query = selection.scope === "all"
+      ? collection
+      : collection.where("date", ">=", selection.startDate).where("date", "<=", selection.endDate);
+    const snapshot = await query.get();
     const recordIds = snapshot.docs.map((document) => document.id);
     if (fingerprintAttendanceIds(recordIds) !== req.body.fingerprint) {
       return res.status(409).json({ error: "Attendance changed since preview. Refresh the preview before deleting." });
@@ -2143,10 +2143,10 @@ app.post("/admin/attendance/cleanup", async (req, res) => {
       action: "attendance.bulk_deleted",
       actorUid: authResult.token.uid,
       targetType: "attendance",
-      targetId: `${range.startDate}:${range.endDate}`,
-      details: { period: req.body.period, ...range, deletedCount: snapshot.size },
+      targetId: selection.scope === "all" ? "all-attendance" : `${selection.startDate}:${selection.endDate}`,
+      details: { ...selection, deletedCount: snapshot.size },
     });
-    return res.json({ success: true, deletedCount: snapshot.size, ...range, period: req.body.period });
+    return res.json({ success: true, deletedCount: snapshot.size, ...selection });
   } catch (error) {
     console.error("Attendance cleanup error:", error);
     return res.status(500).json({ error: "Unable to delete attendance records." });
