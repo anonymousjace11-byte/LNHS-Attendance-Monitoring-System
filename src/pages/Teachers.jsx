@@ -286,7 +286,7 @@ export default function Teachers() {
                   <td data-label="Assigned sections">
                     <div className="flex flex-wrap gap-1">
                       {assignedSections.length ? assignedSections.map((section) => (
-                        <span key={section} style={{ fontSize:'.74rem', background:'#f0f4f8', color:'var(--text-sub)', border:'1px solid var(--border)', borderRadius:'3px', padding:'1px 6px' }}>
+                        <span key={section} style={{ fontSize:'.74rem', background:'var(--surface-alt)', color:'var(--text-primary)', border:'1px solid var(--border)', borderRadius:'3px', padding:'1px 6px', overflowWrap:'anywhere' }}>
                           {section}
                         </span>
                       )) : <span className="text-muted">—</span>}

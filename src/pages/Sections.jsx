@@ -205,17 +205,17 @@ export default function Sections() {
             </span>
             <div style={{ flex:1, height:'1px', background:'var(--border)' }} />
           </div>
-          <div className="grid gap-3" style={{ gridTemplateColumns:'repeat(auto-fill,minmax(220px,1fr))' }}>
+          <div className="grid gap-3" style={{ gridTemplateColumns:'repeat(auto-fill,minmax(min(100%,240px),1fr))' }}>
             {sections.filter((section) => normalizeGrade(section.grade) === grade).map(sec=>(
               <div key={sec.id} className="card p-3" style={{ opacity: sec.active ? 1 : .65 }}>
-                <div className="flex items-start justify-between mb-3">
-                  <div>
+                <div className="flex flex-col items-start gap-2 mb-3">
+                  <div className="w-full" style={{ minWidth: 0 }}>
                     <div style={{ fontFamily:'Work Sans', fontWeight:700, fontSize:'.95rem', color:'var(--text-primary)' }}>
                       {displayValue(sec.name)}
                     </div>
                     <div style={{ fontSize:'.8rem', color:'var(--text-muted)', marginTop:'1px' }}>{displayValue(sec.room)}</div>
                   </div>
-                  <span className="badge badge-navy">
+                  <span className="badge badge-navy" style={{ maxWidth: '100%', whiteSpace: 'normal', overflowWrap: 'anywhere' }}>
                     {displayValue(sec.track || (['TVL', 'Electrical', 'Carpentry'].includes(sec.strand) ? 'Tech Pro Track' : 'Academic Track'))} / {displayValue(sec.strand)}
                   </span>
                 </div>

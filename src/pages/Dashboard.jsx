@@ -7,9 +7,7 @@ import {
   CheckCircle,
   Clock,
   Info,
-  MessageSquare,
   Percent,
-  QrCode,
   ShieldCheck,
   Users,
 } from 'lucide-react';
@@ -335,13 +333,6 @@ export default function Dashboard() {
     : `${formatClock(dashboardData.peakHour.hour * 60)} – ${formatClock((dashboardData.peakHour.hour + 1) * 60)}`;
   const lateRatio = dashboardData.arrivalTotal ? `${((dashboardData.late / dashboardData.arrivalTotal) * 100).toFixed(1)}%` : '—';
   const attendanceRateLabel = dashboardData.attendanceRate === null ? '—' : `${dashboardData.attendanceRate.toFixed(1)}%`;
-  const quickActions = [
-    { title: 'Scan QR Code', subtitle: 'Open Scanner', icon: QrCode, path: '/scanner' },
-    { title: 'View Reports', subtitle: 'Attendance & Analytics', icon: BarChart3, path: '/reports' },
-    { title: 'Manage Students', subtitle: 'Add / Edit / View', icon: Users, path: '/students' },
-    { title: 'SMS Logs', subtitle: 'View message history', icon: MessageSquare, path: '/sms-logs' },
-  ];
-
   return (
     <div className="dashboard-page animate-fade-in">
       <PageCover
@@ -445,14 +436,6 @@ export default function Dashboard() {
         </section>
       </div>
 
-      <section className="dashboard-quick-actions" aria-label="Quick actions">
-        {quickActions.map(({ title, subtitle, icon: Icon, path }) => (
-          <button className="dashboard-action" type="button" key={path} onClick={() => navigate(path)}>
-            <span className="dashboard-action__icon"><Icon size={20} aria-hidden="true" /></span>
-            <span className="dashboard-action__copy"><strong>{title}</strong><small>{subtitle}</small></span>
-          </button>
-        ))}
-      </section>
     </div>
   );
 }
