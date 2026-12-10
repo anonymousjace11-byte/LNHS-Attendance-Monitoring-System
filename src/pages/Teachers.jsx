@@ -259,8 +259,8 @@ export default function Teachers() {
         <input className="field-input pl-9" placeholder="Search by name or email…" value={search} onChange={(e)=>setSearch(e.target.value)} />
       </div>
 
-      <div className="card overflow-hidden">
-        <div className="overflow-x-auto mobile-card-table-wrap">
+      <div className="card overflow-hidden paginated-data-table">
+        <div className="overflow-x-auto mobile-card-table-wrap paginated-data-table__viewport">
           <table className="data-table w-full teachers-table mobile-card-table">
             <thead>
               <tr>

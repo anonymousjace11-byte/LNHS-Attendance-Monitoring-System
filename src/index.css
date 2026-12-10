@@ -435,6 +435,17 @@ textarea.field-input { resize: vertical; min-height: 4rem; }
 .data-table td { padding: .5rem .75rem; border-bottom: 1px solid var(--border-subtle); vertical-align: middle; font-size: .82rem; color: var(--text-main); }
 .data-table tbody tr:hover td { background: var(--bg-hover); }
 .data-table tbody tr:last-child td { border-bottom: none; }
+.paginated-data-table { display: flex; min-width: 0; flex-direction: column; }
+.paginated-data-table__viewport {
+  height: clamp(22rem, 58vh, 38rem);
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+}
+.paginated-data-table .pagination-bar { flex: 0 0 auto; min-height: 3.25rem; }
+.student-phone-status { display: block; margin-top: .15rem; font-family: var(--font); font-size: .64rem; line-height: 1.2; }
+.student-phone-status.is-valid { color: var(--positive); }
+.student-phone-status.is-invalid { color: var(--danger); }
 
 /* Badges */
 .badge { display: inline-flex; align-items: center; gap: .25rem; padding: .15em .55em; border-radius: var(--radius-sm); font-family: inherit; font-size: .7rem; font-weight: 600; letter-spacing: .02em; white-space: nowrap; line-height: 1.5; }

@@ -161,8 +161,8 @@ export default function SmsLogs() {
         </div>
       </div>
 
-      <div className="card overflow-hidden">
-        <div className="overflow-x-auto mobile-card-table-wrap">
+      <div className="card overflow-hidden paginated-data-table">
+        <div className="overflow-x-auto mobile-card-table-wrap paginated-data-table__viewport">
           <table className="data-table w-full sms-logs-table mobile-card-table">
             <thead>
               <tr>

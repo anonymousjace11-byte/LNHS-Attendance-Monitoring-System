@@ -397,8 +397,8 @@ export default function Attendance() {
         </div>
       </div>
 
-      <div className="card overflow-hidden">
-        <div className="overflow-x-auto">
+      <div className="card overflow-hidden paginated-data-table">
+        <div className="overflow-x-auto paginated-data-table__viewport">
           <table className="data-table w-full period-register">
             <thead>
               <tr>

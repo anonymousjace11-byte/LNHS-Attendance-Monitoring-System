@@ -118,7 +118,7 @@ export default function Parents() {
       <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2" style={{ color: 'var(--text-muted)', pointerEvents: 'none' }} />
       <input className="field-input" placeholder="Search parent or student…" value={search} onChange={(event) => setSearch(event.target.value)} />
     </div>
-    <div className="card overflow-hidden"><div className="overflow-x-auto"><table className="data-table w-full parents-table">
+    <div className="card overflow-hidden paginated-data-table"><div className="overflow-x-auto paginated-data-table__viewport"><table className="data-table w-full parents-table">
       <thead><tr>
         <SortableHeader label="Student" column="student" sortColumn={sortColumn} sortDirection={sortDirection} onSort={changeSort} />
         <SortableHeader label="Parent / Guardian" column="parent" sortColumn={sortColumn} sortDirection={sortDirection} onSort={changeSort} />

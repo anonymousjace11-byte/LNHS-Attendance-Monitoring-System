@@ -294,7 +294,7 @@ function StudentModal({ onClose, onSave, existing, studentCodes, sections, advis
             </select>
           </FormField>
         </div>
-        <FormField label="Emergency Contact Number" required id="parentPhone" error={errors.parentPhone} hint="Required · Philippine format: +63XXXXXXXXXX" className="student-phone-field">
+        <FormField label="Emergency Contact Number" required id="parentPhone" error={errors.parentPhone} hint="Required · valid Philippine mobile format. Ownership is not verified." className="student-phone-field">
           {input('parentPhone', 'tel', {
             placeholder: 'e.g. 09XXXXXXXXX or +639XXXXXXXXX',
             required: true,
@@ -333,21 +333,29 @@ export default function Students() {
   const [students, setStudents] = useState([]);
   const [search, setSearch] = useState('');
   const [track, setTrack] = useState('All Tracks');
-  const [course, setCourse] = useState('All Courses');
+  const [course, setCourse] = useState('All Strands');
   const [section, setSection] = useState('All Sections');
+  const [phoneFilter, setPhoneFilter] = useState('all');
   const [sortColumn, setSortColumn] = useState('studentId');
   const [sortDirection, setSortDirection] = useState('asc');
   const [currentPage, setCurrentPage] = useState(1);
   const [showModal, setShowModal] = useState(false);
   const [editing, setEditing] = useState(null);
   const [success, setSuccess] = useState('');
+  const [exportNotice, setExportNotice] = useState('');
   const [idError, setIdError] = useState('');
   const [previewStudent, setPreviewStudent] = useState(null);
   const [exportIdWhenReady, setExportIdWhenReady] = useState(false);
 
   const exportStudents = () => {
-    const headers = ['Student ID', 'Name', 'Track', 'Strand / Course', 'Section', 'Adviser', 'Parent / Guardian', 'Parent Phone', 'Gender', 'Status'];
-    const rows = sortedStudents.map((student) => {
+    setExportNotice('');
+    const exportableStudents = sortedStudents.filter((student) => isValidPhilippineMobile(parentPhoneFor(student)));
+    if (!exportableStudents.length) {
+      setExportNotice('No students with valid parent numbers match the current filters.');
+      return;
+    }
+    const headers = ['Student ID', 'Name', 'Track', 'Strand', 'Section', 'Adviser', 'Parent / Guardian', 'Parent Phone', 'Gender', 'Status'];
+    const rows = exportableStudents.map((student) => {
       const parent = parentByStudentId.get(student.id);
       const section = student.section || sectionById.get(student.sectionId)?.name || '';
       return [
@@ -364,6 +372,8 @@ export default function Students() {
       ];
     });
     downloadCsv([headers, ...rows], 'students.csv');
+    const excluded = sortedStudents.length - exportableStudents.length;
+    setExportNotice(`Exported ${exportableStudents.length} students${excluded ? `; excluded ${excluded} without a valid parent number` : ''}.`);
   };
   const [deleting, setDeleting] = useState(null);
   const [deleteError, setDeleteError] = useState('');
@@ -374,19 +384,20 @@ export default function Students() {
   const adviserNames = teachers.map((teacher) => teacher.name).filter(Boolean);
   const sectionById = new Map(sections.map((section) => [section.id, section]));
   const parentByStudentId = new Map(parentContacts.map((contact) => [contact.studentId, contact]));
+  const parentPhoneFor = (student) => normalizePhilippinePhone(parentByStudentId.get(student.id)?.parentPhone || student.parentPhone || '');
   const studentCodes = useMemo(
     () => new Set(students.flatMap((student) => [student.id, student.studentCode, student.code].filter(Boolean))),
     [students],
   );
   const sectionOptions = useMemo(() => ['All Sections', ...Array.from(new Set(
-    sections.filter((item) => course === 'All Courses' || sectionMatchesCourse(item, course))
+    sections.filter((item) => course === 'All Strands' || sectionMatchesCourse(item, course))
       .map((item) => item.name)
       .filter(Boolean)
   ))].sort((a, b) => a === 'All Sections' ? -1 : b === 'All Sections' ? 1 : a.localeCompare(b)), [sections, course]);
 
   const courseOptions = useMemo(() => track === 'All Tracks'
-    ? ['All Courses', ...Object.values(TRACK_STRANDS).flat()] 
-    : ['All Courses', ...TRACK_STRANDS[track]], [track]);
+    ? ['All Strands', ...Object.values(TRACK_STRANDS).flat()]
+    : ['All Strands', ...TRACK_STRANDS[track]], [track]);
 
   const filtered = useMemo(() => students.filter((student) => {
     const query = search.trim().toLowerCase();
@@ -396,11 +407,14 @@ export default function Students() {
     const studentTrack = student.track || (['TVL', 'Electrical', 'Carpentry'].includes(student.strand) ? 'Tech Pro Track' : 'Academic Track');
     return (!query || name.includes(query) || id.includes(query))
       && (track === 'All Tracks' || studentTrack === track)
-      && (course === 'All Courses' || student.strand === course)
+      && (course === 'All Strands' || student.strand === course)
+      && (phoneFilter === 'all' || (phoneFilter === 'valid'
+        ? isValidPhilippineMobile(parentPhoneFor(student))
+        : !isValidPhilippineMobile(parentPhoneFor(student))))
       && (section === 'All Sections' || studentSection === section);
-  }), [students, search, track, course, section, sectionById]);
+  }), [students, search, track, course, section, phoneFilter, sectionById, parentByStudentId]);
 
-  useEffect(() => setCurrentPage(1), [search, track, course, section]);
+  useEffect(() => setCurrentPage(1), [search, track, course, section, phoneFilter]);
 
   const displayStudentId = (student) => {
     const source = student.studentCode || student.code;
@@ -439,13 +453,18 @@ export default function Students() {
   const prepareStudentId = async (student, parent, autoExport = false) => {
     setIdError('');
     setExportIdWhenReady(false);
+    const parentPhone = normalizePhilippinePhone(parent?.parentPhone || student.parentPhone || '');
+    if (!isValidPhilippineMobile(parentPhone)) {
+      setIdError(`Add a valid parent/guardian mobile number before previewing or exporting ${student.name || 'this student'}'s ID.`);
+      return;
+    }
     try {
       const cardStudent = student.qrValue ? student : await generateStudentQr(student);
       setStudents((current) => current.map((item) => item.id === cardStudent.id ? cardStudent : item));
       setPreviewStudent({
         ...cardStudent,
         parentName: parent?.parentName || cardStudent.parentName || '',
-        parentPhone: parent?.parentPhone || cardStudent.parentPhone || '',
+        parentPhone,
         idCardGeneratedAt: cardStudent.idCardGeneratedAt || new Date().toISOString(),
       });
       setExportIdWhenReady(autoExport);
@@ -550,6 +569,7 @@ export default function Students() {
 
       {success && <Alert type="success" onClose={() => setSuccess('')} className="mb-4">{success}</Alert>}
       {idError && <Alert type="error" onClose={() => setIdError('')} className="mb-4">{idError}</Alert>}
+      {exportNotice && <Alert type="info" onClose={() => setExportNotice('')} className="mb-4">{exportNotice}</Alert>}
 
       <div className="toolbar">
         <label className="toolbar__search">
@@ -557,19 +577,24 @@ export default function Students() {
           <input className="toolbar__input" placeholder="Search by name or student ID..." value={search}
             onChange={(event) => setSearch(event.target.value)} aria-label="Search students by name or student ID" />
         </label>
-        <select className="field-input toolbar__select" value={track} onChange={(event) => { setTrack(event.target.value); setCourse('All Courses'); setSection('All Sections'); }} aria-label="Filter by track">
+        <select className="field-input toolbar__select" value={track} onChange={(event) => { setTrack(event.target.value); setCourse('All Strands'); setSection('All Sections'); }} aria-label="Filter by track">
           {['All Tracks', ...TRACK_OPTIONS].map((item) => <option key={item}>{item}</option>)}
         </select>
-        <select className="field-input toolbar__select" value={course} onChange={(event) => { setCourse(event.target.value); setSection('All Sections'); }} aria-label="Filter by strand or course">
+        <select className="field-input toolbar__select" value={course} onChange={(event) => { setCourse(event.target.value); setSection('All Sections'); }} aria-label="Filter by strand">
           {courseOptions.map((item) => <option key={item}>{item}</option>)}
+        </select>
+        <select className="field-input toolbar__select" value={phoneFilter} onChange={(event) => setPhoneFilter(event.target.value)} aria-label="Filter by parent number validity">
+          <option value="all">All parent numbers</option>
+          <option value="valid">Valid parent numbers</option>
+          <option value="invalid">Missing or invalid number</option>
         </select>
         <select className="field-input toolbar__select" value={section} onChange={(event) => setSection(event.target.value)} aria-label="Filter by section">
           {sectionOptions.map((item) => <option key={item}>{item}</option>)}
         </select>
       </div>
 
-      <div className="card students-table-card">
-        <div className="overflow-x-auto">
+      <div className="card students-table-card paginated-data-table">
+        <div className="overflow-x-auto paginated-data-table__viewport">
           <table className="data-table students-table">
             <thead><tr>
               <SortableHeader label="Student ID" column="studentId" sortColumn={sortColumn} sortDirection={sortDirection} onSort={changeSort} />
@@ -601,7 +626,12 @@ export default function Students() {
                   <td><span className="pill-strand badge-strand" data-strand={student.strand}>{displayValue(student.strand)}</span></td>
                   <td>{displayValue(student.section || sectionById.get(student.sectionId)?.name)}</td>
                   <td>{displayValue(student.adviser || sectionById.get(student.sectionId)?.adviser)}</td>
-                  <td className="mono students-table__phone">{displayValue(parent?.parentPhone || student.parentPhone)}</td>
+                  <td className="mono students-table__phone" title={isValidPhilippineMobile(parentPhoneFor(student)) ? 'Valid Philippine mobile format' : 'Missing or invalid mobile format'}>
+                    {displayValue(parentPhoneFor(student))}
+                    <small className={`student-phone-status ${isValidPhilippineMobile(parentPhoneFor(student)) ? 'is-valid' : 'is-invalid'}`}>
+                      {isValidPhilippineMobile(parentPhoneFor(student)) ? 'Valid format' : 'Needs valid number'}
+                    </small>
+                  </td>
                   <td><span className={`pill-status ${student.active ? 'pill-status--active' : 'pill-status--inactive'}`}>{student.active ? 'Active' : 'Inactive'}</span></td>
                   <td className="right"><div className="row-actions">
                     <Button variant="outline" className="table-action--edit" size="sm" onClick={() => setEditing({
@@ -609,8 +639,8 @@ export default function Students() {
                       parentName: parent?.parentName || student.parentName || '',
                       parentPhone: parent?.parentPhone || student.parentPhone || '',
                     })} title="Edit student" aria-label={`Edit ${student.name || 'student'}`}><Pencil size={12} /> Edit</Button>
-                    <Button variant="outline" className="table-action--preview" size="sm" onClick={() => { void prepareStudentId(student, parent); }} title="Preview ID" aria-label={`Preview ID for ${student.name || 'student'}`}><Eye size={12} /> Preview ID</Button>
-                    <Button variant="outline" className="table-action--export" size="sm" onClick={() => { void prepareStudentId(student, parent, true); }} title="Export ID" aria-label={`Export ID for ${student.name || 'student'}`}><IdCard size={12} /> Export ID</Button>
+                    <Button variant="outline" className="table-action--preview" size="sm" disabled={!isValidPhilippineMobile(parentPhoneFor(student))} onClick={() => { void prepareStudentId(student, parent); }} title={isValidPhilippineMobile(parentPhoneFor(student)) ? 'Preview ID' : 'Add a valid parent number first'} aria-label={`Preview ID for ${student.name || 'student'}`}><Eye size={12} /> Preview ID</Button>
+                    <Button variant="outline" className="table-action--export" size="sm" disabled={!isValidPhilippineMobile(parentPhoneFor(student))} onClick={() => { void prepareStudentId(student, parent, true); }} title={isValidPhilippineMobile(parentPhoneFor(student)) ? 'Export ID' : 'Add a valid parent number first'} aria-label={`Export ID for ${student.name || 'student'}`}><IdCard size={12} /> Export ID</Button>
                     <Button variant="outline" className={student.active ? 'table-action--delete' : 'table-action--approve'} size="sm" onClick={() => toggleActive(student.id)}
                       title={student.active ? 'Deactivate' : 'Activate'} aria-label={`${student.active ? 'Deactivate' : 'Activate'} ${student.name || 'student'}`}>
                       <UserX size={12} /> {student.active ? 'Deactivate' : 'Activate'}

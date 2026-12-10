@@ -182,8 +182,8 @@ export default function AuditLogs() {
         />
       </div>
 
-      <div className="card overflow-hidden">
-        <div className="overflow-x-auto mobile-card-table-wrap">
+      <div className="card overflow-hidden paginated-data-table">
+        <div className="overflow-x-auto mobile-card-table-wrap paginated-data-table__viewport">
           <table className="data-table audit-table mobile-card-table">
             <thead>
               <tr>
