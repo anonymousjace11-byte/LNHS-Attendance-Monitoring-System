@@ -1,7 +1,10 @@
-import { useEffect, useState, useMemo } from 'react';
+import { useCallback, useEffect, useState, useMemo } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { Search, Download } from 'lucide-react';
+import { Search, Download, MoreHorizontal, Trash2 } from 'lucide-react';
+import Alert from '../components/Alert';
 import Button from '../components/Button';
+import FormField from '../components/FormField';
+import Modal from '../components/Modal';
 import Pagination from '../components/Pagination';
 import PageCover from '../components/PageCover';
 import SortableHeader, { sortRows } from '../components/SortableHeader';
@@ -109,7 +112,15 @@ export default function Attendance() {
   const [sortColumn, setSortColumn] = useState('date');
   const [sortDirection, setSortDirection] = useState('desc');
   const [currentPage, setCurrentPage] = useState(1);
-  const { students, attendance, sections, offlineAttendance } = useData();
+  const [optionsOpen, setOptionsOpen] = useState(false);
+  const [cleanupOpen, setCleanupOpen] = useState(false);
+  const [cleanupPeriod, setCleanupPeriod] = useState('day');
+  const [cleanupDate, setCleanupDate] = useState(() => getAttendanceDateKey(new Date()));
+  const [cleanupPreview, setCleanupPreview] = useState(null);
+  const [cleanupLoading, setCleanupLoading] = useState(false);
+  const [cleanupDeleting, setCleanupDeleting] = useState(false);
+  const [cleanupFeedback, setCleanupFeedback] = useState(null);
+  const { students, attendance, sections, offlineAttendance, previewAttendanceCleanup, deleteAttendanceCleanup } = useData();
   const savedRecords = attendance.map((record) => {
     const student = students.find((item) => item.id === record.studentId);
     return { ...record, date: getAttendanceDateKey(record.date), studentId: student?.studentCode || student?.code || record.studentId, name: student?.name || record.studentId, section: student?.section || record.sectionId || 'Unassigned', sms: record.smsStatus || 'skipped' };
@@ -278,14 +289,75 @@ export default function Attendance() {
     downloadCsv([headers, ...rows], `attendance-${dateFrom || 'all'}-to-${dateTo || 'all'}.csv`);
   };
 
+  const closeCleanup = useCallback(() => {
+    if (cleanupDeleting) return;
+    setCleanupOpen(false);
+    setCleanupPreview(null);
+    setCleanupFeedback(null);
+  }, [cleanupDeleting]);
+
+  const handlePreviewCleanup = async () => {
+    if (!cleanupDate || cleanupLoading || cleanupDeleting) return;
+    setCleanupLoading(true);
+    setCleanupFeedback(null);
+    setCleanupPreview(null);
+    try {
+      const preview = await previewAttendanceCleanup({ period: cleanupPeriod, date: cleanupDate });
+      setCleanupPreview(preview);
+    } catch (error) {
+      setCleanupFeedback({ type: 'error', text: error?.message || 'Unable to preview attendance records.' });
+    } finally {
+      setCleanupLoading(false);
+    }
+  };
+
+  const handleDeleteCleanup = async () => {
+    if (!cleanupPreview || cleanupPreview.count < 1 || cleanupDeleting) return;
+    setCleanupDeleting(true);
+    setCleanupFeedback(null);
+    try {
+      const result = await deleteAttendanceCleanup({
+        period: cleanupPeriod,
+        date: cleanupDate,
+        fingerprint: cleanupPreview.fingerprint,
+        confirmation: 'DELETE',
+      });
+      setCleanupOpen(false);
+      setCleanupPreview(null);
+      setCleanupFeedback({ type: 'success', text: `Deleted ${result.deletedCount} attendance record${result.deletedCount === 1 ? '' : 's'}. SMS logs and audit history were retained.` });
+    } catch (error) {
+      setCleanupPreview(null);
+      setCleanupFeedback({ type: 'error', text: error?.message || 'Attendance data changed. Preview the range again before retrying.' });
+    } finally {
+      setCleanupDeleting(false);
+    }
+  };
+
   return (
     <div className="animate-fade-in">
       <PageCover
         eyebrow="Administrator Panel"
         title="Attendance Records"
         subtitle="Daily attendance register · four scan periods · server time is authoritative."
-        actions={<Button variant="ghost" size="sm" onClick={exportFilteredCsv}><Download size={13} /> Export CSV</Button>}
+        actions={(
+          <div className="attendance-header-actions">
+            <Button variant="ghost" size="sm" onClick={exportFilteredCsv}><Download size={13} /> Export CSV</Button>
+            <div className="attendance-options">
+              <Button variant="ghost" size="sm" aria-haspopup="menu" aria-expanded={optionsOpen} onClick={() => setOptionsOpen((open) => !open)}>
+                <MoreHorizontal size={14} /> Options
+              </Button>
+              {optionsOpen && (
+                <div className="attendance-options__menu" role="menu">
+                  <button type="button" role="menuitem" onClick={() => { setOptionsOpen(false); setCleanupFeedback(null); setCleanupPreview(null); setCleanupOpen(true); }}>
+                    <Trash2 size={14} /> Delete attendance data
+                  </button>
+                </div>
+              )}
+            </div>
+          </div>
+        )}
       />
+      {cleanupFeedback && !cleanupOpen && <Alert type={cleanupFeedback.type} className="mb-3">{cleanupFeedback.text}</Alert>}
 
       {/* Filters */}
       <div className="card p-4 mb-4 flex flex-wrap gap-3">
@@ -356,6 +428,54 @@ export default function Attendance() {
         </div>
         <Pagination totalItems={sortedRecords.length} currentPage={currentPage} pageSize={PAGE_SIZE} onPageChange={setCurrentPage} itemLabel="attendance records" />
       </div>
+
+      {cleanupOpen && (
+        <Modal title="Delete attendance data" onClose={closeCleanup} maxWidth="520px">
+          <div className="attendance-cleanup-form">
+            <p className="settings-section__hint">Delete attendance records for a selected day, week, or month. SMS logs and audit history stay intact.</p>
+            {cleanupFeedback && <Alert type={cleanupFeedback.type}>{cleanupFeedback.text}</Alert>}
+            <div className="settings-form-grid">
+              <FormField label="Period" id="attendance-cleanup-period">
+                <select
+                  id="attendance-cleanup-period"
+                  className="field-input"
+                  value={cleanupPeriod}
+                  disabled={cleanupLoading || cleanupDeleting}
+                  onChange={(event) => { setCleanupPeriod(event.target.value); setCleanupPreview(null); setCleanupFeedback(null); }}
+                >
+                  <option value="day">Day</option>
+                  <option value="week">Week</option>
+                  <option value="month">Month</option>
+                </select>
+              </FormField>
+              <FormField label="Reference date" id="attendance-cleanup-date">
+                <input
+                  id="attendance-cleanup-date"
+                  type="date"
+                  className="field-input"
+                  value={cleanupDate}
+                  disabled={cleanupLoading || cleanupDeleting}
+                  onChange={(event) => { setCleanupDate(event.target.value); setCleanupPreview(null); setCleanupFeedback(null); }}
+                />
+              </FormField>
+            </div>
+            <Button variant="outline" onClick={handlePreviewCleanup} loading={cleanupLoading} disabled={cleanupLoading || cleanupDeleting || !cleanupDate}>
+              {cleanupLoading ? 'Checking records...' : 'Preview records'}
+            </Button>
+            {cleanupPreview && (
+              <div className="settings-cleanup-preview" role="status">
+                <strong>{cleanupPreview.count} attendance record{cleanupPreview.count === 1 ? '' : 's'} found</strong>
+                <span>{cleanupPreview.startDate} through {cleanupPreview.endDate}</span>
+                {cleanupPreview.count > 0 && (
+                  <Button variant="destructive" onClick={handleDeleteCleanup} loading={cleanupDeleting} disabled={cleanupDeleting}>
+                    Delete {cleanupPreview.count} records
+                  </Button>
+                )}
+              </div>
+            )}
+          </div>
+        </Modal>
+      )}
     </div>
   );
 }
