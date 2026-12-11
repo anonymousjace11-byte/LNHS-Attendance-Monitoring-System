@@ -122,14 +122,16 @@ function AttendanceLineChart({ data }) {
   );
 }
 
-function AttendanceDonut({ rate, total }) {
+function AttendanceDonut({ rate, presentOrLate, absent, total }) {
   const radius = 48;
   const circumference = 2 * Math.PI * radius;
-  const progress = rate === null ? 0 : circumference * Math.min(rate, 100) / 100;
+  const attendedProgress = total > 0 ? circumference * Math.min(presentOrLate, total) / total : 0;
+  const absentProgress = total > 0 ? circumference * Math.min(absent, Math.max(total - presentOrLate, 0)) / total : 0;
   return (
-    <svg className="dashboard-donut" viewBox="0 0 120 120" role="img" aria-label={rate === null ? 'No attendance rate available' : `Attendance rate ${rate.toFixed(1)} percent`}>
+    <svg className="dashboard-donut" viewBox="0 0 120 120" role="img" aria-label={rate === null ? 'No attendance rate available' : `Attendance rate ${rate.toFixed(1)} percent; ${absent} absent`}>
       <circle className="dashboard-donut__track" cx="60" cy="60" r={radius} />
-      {total > 0 && rate > 0 && <circle className="dashboard-donut__progress" cx="60" cy="60" r={radius} transform="rotate(-90 60 60)" strokeDasharray={`${progress} ${circumference}`} />}
+      {absentProgress > 0 && <circle className="dashboard-donut__absence" cx="60" cy="60" r={radius} transform="rotate(-90 60 60)" strokeDasharray={`${absentProgress} ${circumference}`} />}
+      {attendedProgress > 0 && <circle className="dashboard-donut__progress" cx="60" cy="60" r={radius} transform="rotate(-90 60 60)" strokeDasharray={`${attendedProgress} ${circumference}`} strokeDashoffset={-absentProgress} />}
       <text className="dashboard-donut__value" x="60" y="57" textAnchor="middle">{rate === null ? '—' : `${rate.toFixed(1)}%`}</text>
       <text className="dashboard-donut__caption" x="60" y="75" textAnchor="middle">ATTENDANCE</text>
     </svg>
@@ -397,7 +399,12 @@ export default function Dashboard() {
           <PanelHeading icon={Percent} title="Attendance Rate" subtitle="Excused AM-1 records are excluded from the rate denominator" />
           <div className="dashboard-rate-layout">
             <div className="dashboard-rate-summary">
-              <AttendanceDonut rate={dashboardData.attendanceRate} total={dashboardData.arrivalTotal} />
+              <AttendanceDonut
+                rate={dashboardData.attendanceRate}
+                presentOrLate={dashboardData.present + dashboardData.late}
+                absent={dashboardData.absent}
+                total={dashboardData.eligibleStudentCount}
+              />
               <p>{dashboardData.present + dashboardData.late} <span>/ {dashboardData.eligibleStudentCount}</span></p>
               <small>present or late / active students, excluding excused</small>
             </div>

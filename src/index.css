@@ -1869,9 +1869,10 @@ html[data-theme='dark'] .rate-mini__track { background: var(--bg-sunken); border
 .dashboard-rate-layout { display: grid; grid-template-columns: minmax(130px, .8fr) minmax(0, 1.2fr); align-items: center; gap: 18px; min-height: 190px; }
 .dashboard-rate-summary { display: flex; flex-direction: column; align-items: center; text-align: center; }
 .dashboard-donut { display: block; width: 138px; max-width: 100%; height: auto; }
-.dashboard-donut__track, .dashboard-donut__progress { fill: none; stroke-width: 10; }
+.dashboard-donut__track, .dashboard-donut__progress, .dashboard-donut__absence { fill: none; stroke-width: 10; stroke-linecap: butt; }
 .dashboard-donut__track { stroke: var(--neutral-bg); }
-.dashboard-donut__progress { stroke: var(--positive); stroke-linecap: round; }
+.dashboard-donut__progress { stroke: var(--positive); }
+.dashboard-donut__absence { stroke: var(--danger); }
 .dashboard-donut__value { fill: var(--text-primary); font-family: var(--font); font-size: 19px; font-weight: 700; }
 .dashboard-donut__caption { fill: var(--text-muted); font-family: var(--font); font-size: 6px; letter-spacing: .5px; }
 .dashboard-rate-summary > p { margin: 4px 0 0; color: var(--text-primary); font-size: 14px; font-weight: 600; font-variant-numeric: tabular-nums; }
