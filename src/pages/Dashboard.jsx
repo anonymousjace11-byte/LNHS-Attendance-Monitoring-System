@@ -342,6 +342,9 @@ export default function Dashboard() {
     : `${formatClock(dashboardData.peakHour.hour * 60)} – ${formatClock((dashboardData.peakHour.hour + 1) * 60)}`;
   const lateRatio = dashboardData.arrivalTotal ? `${((dashboardData.late / dashboardData.arrivalTotal) * 100).toFixed(1)}%` : '—';
   const attendanceRateLabel = dashboardData.attendanceRate === null ? '—' : `${dashboardData.attendanceRate.toFixed(1)}%`;
+  const absenceRateLabel = dashboardData.eligibleStudentCount
+    ? `${((dashboardData.absent / dashboardData.eligibleStudentCount) * 100).toFixed(1)}%`
+    : '—';
   return (
     <div className="dashboard-page animate-fade-in">
       <PageCover
@@ -412,7 +415,7 @@ export default function Dashboard() {
               <div className="dashboard-rate-breakdown">
                 <div><span><i className="dashboard-legend__dot dashboard-legend__dot--present" />Present</span><strong>{dashboardData.present}</strong></div>
                 <div><span><i className="dashboard-legend__dot dashboard-legend__dot--late" />Late</span><strong>{dashboardData.late}</strong></div>
-                <div><span><i className="dashboard-legend__dot dashboard-legend__dot--absent" />Absent</span><strong>{dashboardData.absent}</strong></div>
+                <div><span><i className="dashboard-legend__dot dashboard-legend__dot--absent" />Absent</span><strong>{dashboardData.absent} · {absenceRateLabel}</strong></div>
                 <div><span><i className="dashboard-legend__dot dashboard-legend__dot--excused" />Excused</span><strong>{dashboardData.excused}</strong></div>
                 <div><span>Not recorded</span><strong>{dashboardData.unrecorded}</strong></div>
               </div>
