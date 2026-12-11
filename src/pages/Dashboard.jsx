@@ -129,7 +129,7 @@ function AttendanceDonut({ rate, total }) {
   return (
     <svg className="dashboard-donut" viewBox="0 0 120 120" role="img" aria-label={rate === null ? 'No attendance rate available' : `Attendance rate ${rate.toFixed(1)} percent`}>
       <circle className="dashboard-donut__track" cx="60" cy="60" r={radius} />
-      {total > 0 && <circle className="dashboard-donut__progress" cx="60" cy="60" r={radius} transform="rotate(-90 60 60)" strokeDasharray={`${progress} ${circumference}`} />}
+      {total > 0 && rate > 0 && <circle className="dashboard-donut__progress" cx="60" cy="60" r={radius} transform="rotate(-90 60 60)" strokeDasharray={`${progress} ${circumference}`} />}
       <text className="dashboard-donut__value" x="60" y="57" textAnchor="middle">{rate === null ? '—' : `${rate.toFixed(1)}%`}</text>
       <text className="dashboard-donut__caption" x="60" y="75" textAnchor="middle">ATTENDANCE</text>
     </svg>
