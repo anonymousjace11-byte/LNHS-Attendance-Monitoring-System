@@ -180,18 +180,25 @@ export default function Dashboard() {
   const { students = [], attendance = [], sections = [], smsLogs = [], auditLogs = [], today, loading } = useData();
 
   const dashboardData = useMemo(() => {
+    const activeStudents = students.filter((student) => student.active !== false);
+    const activeStudentIds = new Set(activeStudents.map((student) => student.id));
     const studentById = new Map(students.map((student) => [student.id, student]));
     const sectionById = new Map(sections.map((section) => [section.id, section]));
-    const todayAttendance = attendance.filter((record) => getDateKey(record.date) === today);
-    const arrivals = todayAttendance
-      .map((record) => getArrivalStatus(record))
-      .filter((status) => VALID_STATUSES.includes(status));
+    const todayAttendance = attendance.filter((record) => getDateKey(record.date) === today && activeStudentIds.has(record.studentId));
+    const arrivalStatuses = new Map();
+    todayAttendance.forEach((record) => {
+      const status = getArrivalStatus(record);
+      if (VALID_STATUSES.includes(status)) arrivalStatuses.set(record.studentId, status);
+    });
+    const arrivals = [...arrivalStatuses.values()];
     const present = arrivals.filter((status) => status === 'present').length;
     const late = arrivals.filter((status) => status === 'late').length;
     const absent = arrivals.filter((status) => status === 'absent').length;
     const excused = arrivals.filter((status) => status === 'excused').length;
     const arrivalTotal = present + late + absent;
-    const attendanceRate = arrivalTotal ? ((present + late) / arrivalTotal) * 100 : null;
+    const eligibleStudentCount = Math.max(activeStudents.length - excused, 0);
+    const unrecorded = Math.max(eligibleStudentCount - arrivalTotal, 0);
+    const attendanceRate = eligibleStudentCount ? ((present + late) / eligibleStudentCount) * 100 : null;
 
     const scansFromRecords = (records) => records.flatMap((record) => PERIODS.flatMap((period) => {
       const scan = getPeriodScan(record, period);
@@ -321,7 +328,7 @@ export default function Dashboard() {
     ].sort((first, second) => second.sortValue - first.sortValue).slice(0, 5);
 
     return {
-      todayScans, present, late, absent, excused, arrivalTotal, attendanceRate,
+      todayScans, present, late, absent, excused, arrivalTotal, eligibleStudentCount, unrecorded, attendanceRate,
       hourlyScans, averageArrival, peakHour, weeklyTrend, recentActivity, notifications,
     };
   }, [attendance, auditLogs, range, sections, smsLogs, students, today]);
@@ -391,8 +398,8 @@ export default function Dashboard() {
           <div className="dashboard-rate-layout">
             <div className="dashboard-rate-summary">
               <AttendanceDonut rate={dashboardData.attendanceRate} total={dashboardData.arrivalTotal} />
-              <p>{dashboardData.present + dashboardData.late} <span>/ {dashboardData.arrivalTotal}</span></p>
-              <small>present or late / eligible AM-1 records</small>
+              <p>{dashboardData.present + dashboardData.late} <span>/ {dashboardData.eligibleStudentCount}</span></p>
+              <small>present or late / active students, excluding excused</small>
             </div>
             <div className="dashboard-rate-details">
               <div className="dashboard-rate-breakdown">
@@ -400,6 +407,7 @@ export default function Dashboard() {
                 <div><span><i className="dashboard-legend__dot dashboard-legend__dot--late" />Late</span><strong>{dashboardData.late}</strong></div>
                 <div><span><i className="dashboard-legend__dot dashboard-legend__dot--absent" />Absent</span><strong>{dashboardData.absent}</strong></div>
                 <div><span><i className="dashboard-legend__dot dashboard-legend__dot--excused" />Excused</span><strong>{dashboardData.excused}</strong></div>
+                <div><span>Not recorded</span><strong>{dashboardData.unrecorded}</strong></div>
               </div>
               <div className="dashboard-quick-stats">
                 <h3>Quick Stats</h3>
